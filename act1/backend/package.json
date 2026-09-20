@@ -1,0 +1,16 @@
+{
+  "name": "in-the-future-act1-backend",
+  "version": "1.0.0",
+  "description": "《in the future》Act I —— 阶段五命令注入分支的隔离容器后端",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && echo syntax OK"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

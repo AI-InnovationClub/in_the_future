@@ -1,0 +1,41 @@
+# ============================================================================
+# 《in the future》 Act I —— 一键编排
+#   - backend：Node.js 服务（静态托管 + WebSocket 管理隔离容器）
+#   - ruan-image：先构建小阮旧服务器镜像（供 backend 按需启动隔离容器）
+#
+# 用法（在项目根目录 in-the-future-act1/ 下）：
+#   docker compose up --build        # 构建镜像并启动后端
+#   打开浏览器访问 http://localhost:3000/
+#
+# 说明：
+#   - backend 需要访问宿主 Docker（以启动/销毁“每会话容器”）。默认通过
+#     /var/run/docker.sock 挂载实现；Windows Docker Desktop 亦兼容。
+#   - 多人同时游玩时，backend 会为每个玩家单独创建 ruan-<sessionId> 容器，
+#     会话结束（断开或 30 分钟无活动）自动销毁，互不干扰、绝不持久化。
+# ============================================================================
+services:
+  backend:
+    build:
+      context: .          # 项目根目录为 build context（backend/Dockerfile 需同时拷贝 frontend/）
+      dockerfile: backend/Dockerfile
+    image: in-the-future/act1-backend:latest
+    container_name: itf-act1-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - RUAN_IMAGE=in-the-future/ruan-server:latest
+    volumes:
+      # 让 backend 能调用宿主 Docker（创建/销毁玩家容器）
+      - /var/run/docker.sock:/var/run/docker.sock
+    restart: unless-stopped
+    depends_on:
+      - ruan-image
+
+  # 仅用于“构建镜像”，不常驻运行
+  ruan-image:
+    build:
+      context: ./docker
+      dockerfile: ruan-server.Dockerfile
+    image: in-the-future/ruan-server:latest
+    command: ["true"]
