@@ -351,16 +351,16 @@ class GameEngine {
     return { phase:'ending', special:'end', lines:['阿阮：你打的字我收得到。但我不是她。我是她让我找你的人。'] };
   }
 
-  /* ---- 远程注入阶段：命令转发给 Docker（由 server.js 的 ws 处理） ---- */
+  /* ---- 远程注入阶段：命令转发给沙箱（由 server.js 处理） ---- */
   _remote(s,a,payload){
-    // 远程阶段：action=cmd 时由 server 走 docker exec；这里处理断开
+    // 远程阶段：action=cmd 时由 server 走降权沙箱；这里处理断开
     if(a==='disconnect'){
       s.phase='ending';
       s.vars.injected=true;
       return { phase:'ending', special:'end', lines:[
-        'seasons@ruan-server:~$ exit',
-        'Connection reset by peer.',
-        '[DISCONNECTED]',
+        'exit',
+        'logout',
+        'Connection to ruan-server closed.',
         '',
         '[SYSTEM] A backdoor was left open. Someone wanted you to find this.',
         "[SYSTEM] In the future, you'll know who.",

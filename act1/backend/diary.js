@@ -213,6 +213,14 @@ function decryptHalf(cwd, args) {
   ];
   return { lines: head.concat(body, lockedBlock(note), [
     '',
+    /* ===== FLAG 输出：成功解密即视为通关动作，吐出平台注入的 flag ===== */
+    '',
+    '═════════════════════════════════════════════',
+    '  [✓] 你解开了她留下的第一篇日记。',
+    '',
+    '  flag: ' + (process.env.GZCTF_FLAG || 'flag{TEST_FLAG}'),
+    '═════════════════════════════════════════════',
+    '',
     '[!] 提示：阅读完毕后输入 exit 断开连接。',
   ]) };
 }

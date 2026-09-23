@@ -199,6 +199,13 @@ class SandboxManager {
 }
 const sb = new SandboxManager();
 
+/* 真实 SSH 风格提示符：user@host:~path$（~ = /home/ruan，尾部带空格） */
+function remotePrompt(rcwd) {
+  const p = (rcwd || HOME);
+  const disp = (p === HOME) ? '~' : p.startsWith(HOME + '/') ? ('~' + p.slice(HOME.length)) : p;
+  return 'seasons@ruan-server:' + disp + '$ ';
+}
+
 /* JSON 响应辅助 */
 function json(res, obj){
   const s = JSON.stringify(obj);
@@ -237,7 +244,7 @@ const server = http.createServer((req, res) => {
       const sess = game.get(token);
       if (sess.phase === 'remote' && j.action === 'cmd') {
         const sandboxName = sess.containerName;
-        if (!sandboxName) { json(res, { lines:['[backend] no sandbox'], prompt:'seasons@ruan-server:~$ ', input:'remote' }); return; }
+        if (!sandboxName) { json(res, { lines:['[backend] no sandbox'], prompt: remotePrompt(HOME), input:'remote' }); return; }
         const raw = String(j.payload||'').trim();
         const rcwd = sess.rcwd || HOME;          // 远程工作目录（会话内维护）
         // 远程 cd：路径仅允许安全字符集，规范化后强制钳制在沙箱家目录内
@@ -250,7 +257,7 @@ const server = http.createServer((req, res) => {
           else target = (rcwd === '/' ? '' : rcwd) + '/' + dest;
           // 字符集白名单（fs.stat 直接探测，无 shell，双保险）
           if (!/^[A-Za-z0-9._\-\/]+$/.test(target)) {
-            json(res, { lines:['cd: '+dest+': No such file or directory'], prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+            json(res, { lines:['cd: '+dest+': No such file or directory'], prompt: remotePrompt(rcwd), input:'remote' });
             return;
           }
           // 规范化 ./ 与 ../
@@ -258,7 +265,7 @@ const server = http.createServer((req, res) => {
           const norm='/'+parts.join('/');
           // 越界即拒绝：落点必须仍在沙箱家目录内（修复旧版可逃出 /home/ruan 的隐患）
           if (norm !== HOME && !norm.startsWith(HOME + '/')) {
-            json(res, { lines:['cd: '+dest+': Permission denied'], prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+            json(res, { lines:['cd: '+dest+': Permission denied'], prompt: remotePrompt(rcwd), input:'remote' });
             return;
           }
           // 校验目录存在（直接 fs.stat，root 仅探测存在性；权限由沙箱执行时保证）
@@ -266,9 +273,9 @@ const server = http.createServer((req, res) => {
             const st = await fs.promises.stat(norm);
             if (!st.isDirectory()) throw new Error('not a directory');
             sess.rcwd = norm;
-            json(res, { lines:[], prompt:'seasons@ruan-server:'+norm.replace(HOME,'~')+'$ ', input:'remote' });
+            json(res, { lines:[], prompt: remotePrompt(norm), input:'remote' });
           } catch (e) {
-            json(res, { lines:['cd: '+dest+': No such file or directory'], prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+            json(res, { lines:['cd: '+dest+': No such file or directory'], prompt: remotePrompt(rcwd), input:'remote' });
           }
           return;
         }
@@ -284,7 +291,7 @@ const server = http.createServer((req, res) => {
             '[?] 服务器上装了 openssl。用法：openssl enc -d -<算法> -in <文件> -pass pass:<口令>',
             '[?] 她提过一句：密钥是你网名的含义。',
           ];
-          json(res, { lines: enc, prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+          json(res, { lines: enc, prompt: remotePrompt(rcwd), input:'remote' });
           return;
         }
         // 特判：help —— 列出远程可用命令（给玩家方向，不剧透谜底）
@@ -293,7 +300,7 @@ const server = http.createServer((req, res) => {
             'available: ls, cat, cd, pwd, whoami, id, date, wc, head, tail,',
             '           file, xxd, base64, openssl, echo',
             'hint: 试试 file <文件> 判断类型，cat <文件> 查看内容。',
-          ], prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+          ], prompt: remotePrompt(rcwd), input:'remote' });
           return;
         }
         // 特判：file 命令 —— 识别文件类型（真 Linux 习惯，也给解密线索）
@@ -307,7 +314,7 @@ const server = http.createServer((req, res) => {
                      : isC   ? (f+': C source / text')
                      : isTxt ? (f+': ASCII text')
                      : (f+': data');
-          json(res, { lines:[desc], prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+          json(res, { lines:[desc], prompt: remotePrompt(rcwd), input:'remote' });
           return;
         }
         // 特判：openssl 解密日记 —— 由于“时间锁”，只能解开前半段
@@ -315,12 +322,12 @@ const server = http.createServer((req, res) => {
         if (osl) {
           const diary = require('./diary');   // 剧情文本（后端独占，前端看不到）
           const r = diary.decryptHalf(rcwd, osl[1]);
-          json(res, { lines: r.lines, prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+          json(res, { lines: r.lines, prompt: remotePrompt(rcwd), input:'remote' });
           return;
         }
         // 普通命令：以沙箱身份在会话维护的目录下执行（cwd 由后端受控传入）
         sb.exec(raw, rcwd).then((out) => {
-          json(res, { lines: out.split('\n'), prompt:'seasons@ruan-server:'+rcwd.replace(HOME,'~')+'$ ', input:'remote' });
+          json(res, { lines: out.split('\n'), prompt: remotePrompt(rcwd), input:'remote' });
         });
         return;
       }
