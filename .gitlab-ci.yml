@@ -11,6 +11,10 @@ build:
     - docker:dind
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    # 该私有 registry 不支持 buildx 的 attestation/provenance manifest，
+    # 不关闭会导致 push 时报 "blob unknown to registry"。
+    - export BUILDKIT_PROGRESS=plain
+    - export DOCKER_BUILDKIT=1
   script:
     # 每个 act*/docker/Dockerfile 构建出一个镜像，仓库固定为项目路径，act 名放进 tag：
     #   act1/docker/Dockerfile -> $CI_REGISTRY_IMAGE:act1-latest
@@ -23,7 +27,13 @@ build:
         name=$(echo "$dockerfile" | cut -d'/' -f1)   # act1
         img="$CI_REGISTRY_IMAGE:${name}-latest"
         echo ">>> building $img (Dockerfile: $dockerfile)"
-        docker build -t "$img" -f "$dockerfile" "$name/"
+        docker buildx build \
+          --provenance=false \
+          --sbom=false \
+          --load \
+          -t "$img" \
+          -f "$dockerfile" \
+          "$name/"
         docker push "$img"
         found=1
       done
