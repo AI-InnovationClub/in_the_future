@@ -6,10 +6,10 @@
 #   - 无 docker.sock、无 --privileged、无第二容器；
 #   - ruan-server/ 目录内容只存在于镜像内部（/home/ruan），与宿主机完全隔离。
 #
-# 构建：
-#   docker build -t in-the-future/act1:latest .
+# 构建（在 act1/ 目录下，注意 -f 指向 docker/Dockerfile）：
+#   docker build -f docker/Dockerfile -t ctf/web/in_the_future/act1:latest .
 # 运行：
-#   docker run -d -p 3000:3000 in-the-future/act1:latest
+#   docker run -d -p 3000:3000 ctf/web/in_the_future/act1:latest
 # 平台按局发放容器时无需任何额外参数（健康检查探 /health 即可）。
 # ============================================================================
 FROM debian:bookworm-slim

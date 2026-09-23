@@ -14,8 +14,8 @@ services:
   act1:
     build:
       context: .
-      dockerfile: Dockerfile
-    image: in-the-future/act1:latest
+      dockerfile: docker/Dockerfile
+    image: ctf/web/in_the_future/act1:latest
     container_name: itf-act1
     ports:
       - "3000:3000"

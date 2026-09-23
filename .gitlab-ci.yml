@@ -1,0 +1,34 @@
+stages:
+  - build
+
+variables:
+  DOCKER_TLS_CERTDIR: "/certs"
+
+build:
+  stage: build
+  image: docker:latest
+  services:
+    - docker:dind
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+  script:
+    # 每个 act*/docker/Dockerfile 构建出一个镜像，tag 取自文件夹名：
+    #   act1/docker/Dockerfile -> $CI_REGISTRY_IMAGE/act1:latest
+    # 构建上下文用 act* 目录本身（Dockerfile 里 COPY ruan-server/ backend/ frontend/ 均相对该目录）
+    - |
+      found=0
+      for dockerfile in act*/docker/Dockerfile; do
+        [ -f "$dockerfile" ] || continue
+        name=$(echo "$dockerfile" | cut -d'/' -f1)   # act1
+        img="$CI_REGISTRY_IMAGE/${name}:latest"
+        echo ">>> building $img (Dockerfile: $dockerfile)"
+        docker build -t "$img" -f "$dockerfile" "$name/"
+        docker push "$img"
+        found=1
+      done
+      if [ "$found" -eq 0 ]; then
+        echo "未找到 act*/Dockerfile，构建中止"
+        exit 1
+      fi
+  only:
+    - main

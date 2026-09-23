@@ -63,10 +63,10 @@ docker compose up --build
 ### 方式 B：手工构建 / CTF 平台提交
 ```bash
 # 构建（在项目根目录）
-docker build -t in-the-future/act1:latest .
+docker build -f docker/Dockerfile -t ctf/web/in_the_future/act1:latest .
 
 # 运行（无需任何特殊参数/挂载/特权）
-docker run -d -p 3000:3000 in-the-future/act1:latest
+docker run -d -p 3000:3000 ctf/web/in_the_future/act1:latest
 ```
 CTF 平台只需：
 - **暴露端口**：`3000`（TCP，HTTP）
@@ -174,7 +174,7 @@ setpriv --clear-groups --reuid 1001 --regid 1001
 cd backend && npm run check
 
 # 构建 & 运行
-docker compose up --build          # 或：docker build -t in-the-future/act1:latest .
+docker compose up --build          # 或：docker build -f docker/Dockerfile -t ctf/web/in_the_future/act1:latest .
 docker compose logs -f act1        # 查看后端日志
 
 # 进入容器排查（可选）
