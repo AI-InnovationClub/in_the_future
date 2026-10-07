@@ -5,7 +5,7 @@
  * ----------------------------------------------------------------------------
  * 本文件从主项目 backend/server.js 抽取，只保留第二幕所需内容：
  *   · 论坛引擎（act2.js）       版块 / 帖子 / 回复 / 编辑记录 / 图片检视 / 证据 / 终端
- *   · 入口门控（act2-gate.js）  定时开放 + 密钥，判定全在后端（前端 F12 看不到）
+ *   · 会话通行证（act2-gate.js）  HMAC 签名 Cookie，判定全在后端（前端 F12 看不到）
  *   · 意识体彩蛋（aware.js）    whoami 独立页 + 留言板
  *   · 催更计数（urge.js）       全局共享 + 每 IP 每分钟 30 次限流
  *
@@ -23,6 +23,16 @@ const fs = require('fs');
 const { Act2Engine } = require('./act2');
 const act2 = new Act2Engine();
 const gate = require('./act2-gate');
+
+/* 会话通行证签发：任何页面/静态资源访问，若未持有效通行证则补发一个
+   （HttpOnly，12h）。这样玩家直接打开 / 即可开始，API 端点靠 Cookie 判定。 */
+function ensurePass(req, res) {
+  if (!gate.hasValidPass(req)) {
+    const p = gate.makePass();
+    res.setHeader('Set-Cookie',
+      gate.PASS_COOKIE + '=' + encodeURIComponent(p.token) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (12*3600));
+  }
+}
 
 /* 催更计数器（全局共享 + 每 IP 限流，服务端持久化） */
 const urge = require('./urge');
@@ -50,35 +60,12 @@ const server = http.createServer((req, res) => {
 
     /* ===================== Act II 路由（the lost） ===================== */
 
-    /* Act II 入口校验：GET /api/act2/gate  →  {open, remainMs, countdown}
-       POST /api/act2/gate {key}         →  {ok, token?}   （密钥仅后端比对） */
-    if (url === '/api/act2/gate') {
-      if (req.method === 'GET') {
-        const remainMs = gate.msToOpen();
-        json(res, { open: gate.isOpenNow(), remainMs,
-          countdown: gate.countdownText(remainMs),
-          title: 'the lost' });
-        return;
-      }
-      let body = '';
-      req.on('data', (c) => { body += c; if (body.length > 1e4) req.destroy(); });
-      req.on('end', () => {
-        let j = {};
-        try { j = JSON.parse(body || '{}'); } catch (e) {}
-        const r = gate.checkEnter(j.key);
-        if (!r.ok) { json(res, { ok:false, remainMs:r.remainMs, countdown:gate.countdownText(r.remainMs) }); return; }
-        const sess = act2.create();
-        // 下发签名通行证（HttpOnly，客户端无法伪造/延长）
-        const p = gate.makePass();
-        res.setHeader('Set-Cookie',
-          gate.PASS_COOKIE + '=' + encodeURIComponent(p.token) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + (12*3600));
-        json(res, { ok:true, token:sess.token, byKey: !!r.byKey });
-      });
-      return;
-    }
+    /* 静态页面与静态资源：访问即发通行证（替代原"定时/密钥"门控），
+       论坛 API 不再单独发证。 */
+    ensurePass(req, res);
 
     /* 意识体 · 独立会话
-       要求：① 已通过 Act II 入口门控（签名通行证）
+       要求：① 持有服务端签发的通行证 Cookie（自动下发，见 ensurePass）
              ② 持有一个本接口自己的会话 token（由 begin 下发）
              ③ 只能按对话进度访问已到达的节点，不能跳读
              ④ 密钥仅在满足前置条件（走到 board 节点）时返回 */
@@ -178,11 +165,11 @@ const server = http.createServer((req, res) => {
     }
 
     /* Act II 游戏 API：POST /api/act2/act  body:{action, token, ...}
-       必须先通过入口门控（持有效签名通行证），否则拒绝。 */
+       通行证由静态文件下发（ensurePass），此处仅校验。 */
     if (url === '/api/act2/act' && req.method === 'POST') {
       if (!gate.hasValidPass(req)) {
         json(res, { error:'gate', needPass:true,
-          lines:['[SYSTEM] 未通过入口校验。','[SYSTEM] 请先在入口页完成校验。'] });
+          lines:['[SYSTEM] 会话无效。','[SYSTEM] 请刷新页面重试。'] });
         return;
       }
       let body = '';
@@ -190,7 +177,13 @@ const server = http.createServer((req, res) => {
       req.on('end', () => {
         let j = {};
         try { j = JSON.parse(body || '{}'); } catch (e) {}
+        // action=init 且未带 token → 创建新会话（原 gate 通过后创建的逻辑）
+        if (j.action === 'init' && !j.token) {
+          const sess = act2.create();
+          j.token = sess.token;
+        }
         const r = act2.act(j.token, j, req.headers);   // 透传请求头（用于“伪装管理员”越权判定）
+        if (j.action === 'init' && r && !r.error) r.token = j.token;  // 把 token 回给前端
         json(res, r);
       });
       return;
@@ -198,19 +191,11 @@ const server = http.createServer((req, res) => {
 
 
     // 仅允许访问 frontend 内的文件（防目录穿越）
-    const safe = path.normalize(url === '/' ? '/index.html' : url).replace(/^(\.\.[/\\])+/, '');
+    // `/` 直接进入论坛主页（act2.html 即唯一入口，不再有独立入口页）
+    const safe = path.normalize(/[\\/]act2\.html$/i.test(url) || url === '/'
+      ? '/act2.html' : url).replace(/^(\.\.[/\\])+/, '');
     const file = path.join(PUBLIC_DIR, safe);
     if (!file.startsWith(PUBLIC_DIR)) { res.writeHead(403); res.end('Forbidden'); return; }
-
-    // Act II 的页面受门控保护：未持有效通行证 → 302 回入口
-    // 注意：safe 在 Windows 上是 "\act2.html"，Linux 上是 "/act2.html"，
-    //       所以这里用 [\\/] 兼容两种分隔符（否则 Windows 下会被绕过）。
-    const isAct2Page = /[\\/](act2|whoami)\.html$/i.test(safe);
-    if (isAct2Page && !gate.hasValidPass(req)) {
-      res.writeHead(302, { 'Location': '/gate.html', 'Cache-Control': 'no-store' });
-      res.end();
-      return;
-    }
 
     // whoami.html 仅允许“页内跳转”进入：
     // 必须携带终端 whoami 时后端签发的一次性令牌（?jt=xxx），
@@ -224,12 +209,19 @@ const server = http.createServer((req, res) => {
       }
     }
 
+    // index.html 已删除；残留请求统一回论坛主页
+    if (/[\\/]index\.html$/i.test(safe) || /[\\/]gate\.html$/i.test(safe)) {
+      res.writeHead(302, { 'Location': '/', 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(404, { 'Cache-Control': 'no-store' }); res.end('Not Found'); return; }
       const ext = path.extname(file).toLowerCase();
       const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'application/javascript', '.png': 'image/png', '.md': 'text/plain; charset=utf-8',
         '.ttf': 'font/ttf', '.otf': 'font/otf', '.woff': 'font/woff', '.woff2': 'font/woff2' }[ext] || 'application/octet-stream';
-      // 关键：禁止缓存，确保玩家每次都能拿到最新的 index.html（修复“改了但浏览器用旧文件”）
+      // 关键：禁止缓存，确保玩家每次都能拿到最新的页面（修复“改了但浏览器用旧文件”）
       res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': 'no-store, no-cache, must-revalidate', 'Pragma': 'no-cache', 'Expires': '0' });
       res.end(data);
 
@@ -240,8 +232,7 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log('《in the future》 Act II —— the lost  （独立版）');
-  console.log('  - 入口校验:  http://localhost:' + PORT + '/gate.html');
-  console.log('  - 论坛:      http://localhost:' + PORT + '/act2.html');
+  console.log('  - 论坛:      http://localhost:' + PORT + '/');
   console.log('  - 健康检查:  http://localhost:' + PORT + '/health');
   console.log('  - 数据目录:  ' + DATA_DIR);
 });

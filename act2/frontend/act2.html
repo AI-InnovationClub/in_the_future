@@ -331,7 +331,7 @@ const api=(action,extra)=>fetch('/api/act2/act',{method:'POST',
     FAKE_UA ? {'X-Fake-User-Agent':FAKE_UA} : {}),
   body:JSON.stringify(Object.assign({action,token:TOKEN},extra||{}))})
   .then(r=>r.json())
-  .then(d=>{ if(d && d.needPass){ location.href='/gate.html'; return {}; } return d; })
+  .then(d=>{ if(d && d.needPass){ location.href='/'; return {}; } return d; })
   .catch(()=>({}));
 
 /* ───────── 终端 ───────── */
@@ -1034,9 +1034,6 @@ $('#pro2btn').onclick=async ()=>{
 
 /* ───────── 启动 ───────── */
 (async function(){
-  const q=new URLSearchParams(location.search);
-  TOKEN=q.get('t');
-  if(!TOKEN){ location.href='/gate.html'; return; }   // 没带令牌 → 回入口校验页
   $('#bbs').style.display='none';
   // 先演开场过渡：解释他为什么来翻这个论坛
   await playIntro();
@@ -1047,7 +1044,8 @@ async function startBbs(){
   $('#prologue2').style.display='none';
   $('#bbs').style.display='flex';
   const r=await api('init');
-  if(r.error){ location.href='/act2.html'; return; }   // 令牌失效 → 回门控
+  if(r.token) TOKEN=r.token;                      // 服务端创建的新会话
+  if(r.error){ location.href='/'; return; }   // 会话无效 → 回主页刷新通行证
   window.__boards=r.boards;
   window.__isAdmin=!!r.admin;      // 会话标记
   $('#online').textContent=r.online; $('#online2').textContent=r.online;
@@ -1149,7 +1147,7 @@ async function openAdmin(){
 }
 
 
-/* 入口门控界面已独立到 gate.html */
+/* 入口门控已取消：打开页面即进入论坛 */
 </script>
 </body>
 </html>
