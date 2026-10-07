@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<!--
+  《in the future》 Act II —— the lost
+  玩法：校园论坛浏览 + 图片分析（轻度信息收集）
+  所有剧情判定在后端（/api/act2/*），本文件只负责渲染。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>the lost — GREYBOOK BBS</title>
+<style>
+:root{ --paper:#e9e6df; --ink:#2b2b2b; --line:#c9c5bb; --dim:#8a857c; --link:#2a5db0;
+       --green:#00ff41; --bg:#0a0a0a; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#3a3a3a;
+  font-family:"TermMono","Sarasa Mono SC","Noto Sans Mono CJK SC","MS Gothic",Menlo,Consolas,"Courier New",monospace}
+@font-face{ font-family:'TermMono'; src:url('fonts/noto-mono.ttf') format('truetype'); font-display:swap; unicode-range:U+0000-2FFF,U+3000-30FF,U+FF00-FFEF; }
+@font-face{ font-family:'TermMono'; src:url('fonts/noto-sc.ttf') format('truetype'); font-display:swap; unicode-range:U+4E00-9FFF,U+3400-4DBF; }
+
+/* ============ 开场过渡：第二天早上的手机（微信式聊天） ============ */
+#prologue2{position:fixed;inset:0;z-index:300;background:#0b0f14;color:#d8e8dc;display:flex;
+  flex-direction:column;align-items:center;justify-content:flex-start;padding:20px 16px;overflow-y:auto}
+#pro2box{position:relative;z-index:2;max-width:520px;width:100%;font-size:14px;line-height:1.9;
+  padding-bottom:8px}
+.p2line{opacity:0;transform:translateY(6px);transition:opacity .45s,transform .45s}
+.p2line.on{opacity:1;transform:none}
+.p2line.dim{color:#8a949c;font-size:13px;margin:10px 2px}
+.p2line.time{text-align:center;margin:16px 0}
+.p2line.time span{background:rgba(255,255,255,.08);color:#8a949c;font-size:11.5px;
+  padding:3px 10px;border-radius:4px}
+
+/* 微信式聊天行 */
+.chatrow{display:flex;align-items:flex-start;gap:9px;margin:12px 0}
+.chatrow.me{flex-direction:row-reverse}
+.avatar{width:34px;height:34px;border-radius:5px;flex:none;display:flex;align-items:center;
+  justify-content:center;font-size:15px;background:#2a3540;color:#9fb0bd}
+.chatrow.me .avatar{background:#3d6b3a;color:#dff5d8}
+.bubble{max-width:74%;padding:9px 12px;border-radius:6px;font-size:14px;line-height:1.65;
+  background:#fff;color:#111;position:relative;word-break:break-word}
+.chatrow.me .bubble{background:#95ec69;color:#0d1a0a}
+/* 小尖角 */
+.bubble::before{content:"";position:absolute;top:12px;left:-5px;width:0;height:0;
+  border-top:5px solid transparent;border-bottom:5px solid transparent;border-right:6px solid #fff}
+.chatrow.me .bubble::before{left:auto;right:-5px;
+  border-right:none;border-left:6px solid #95ec69}
+.bubname{font-size:11px;color:#6f7d88;margin:0 6px;align-self:flex-start;padding-top:2px}
+/* 非文字内容（图片/转账等） */
+.bubble.unknown{font-style:italic;color:#5a5a5a}
+#pro2next{position:relative;z-index:2;margin:26px 0 10px}
+
+/* ============ 论坛（仿真老旧 BBS） ============ */
+#bbs{height:100%;display:none;flex-direction:column;background:var(--paper);color:var(--ink)}
+#bbsHead{height:58px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;
+  background:linear-gradient(#d8d4ca,#cfcbc0);border-bottom:2px solid #b6b2a6}
+#logo{font-size:15px;font-weight:bold;letter-spacing:1px;color:#5c5a54;opacity:.75;filter:grayscale(.4);
+  border:1px solid #a8a49a;border-radius:3px;padding:4px 10px}
+#bbsHead .crumb{color:#6b675e;font-size:12px}
+#bbsHead .right{margin-left:auto;color:#7a766d;font-size:12px;text-align:right;line-height:1.5}
+#bbsBody{flex:1;display:flex;overflow:hidden;min-height:0}
+#boards{width:150px;flex:none;border-right:1px solid var(--line);background:#e2ded5;overflow-y:auto}
+#boards .b{padding:9px 12px;border-bottom:1px solid #d5d1c7;cursor:pointer;font-size:13px}
+#boards .b:hover{background:#d8d4c9}
+#boards .b.on{background:#cdc9bd;font-weight:bold}
+#boards .b small{color:var(--dim);margin-left:4px}
+#main{flex:1;overflow-y:auto;padding:12px 16px;min-width:0}
+#main h2{margin:0 0 10px;font-size:15px;color:#45433d;border-bottom:1px solid var(--line);padding-bottom:6px}
+.post{display:flex;gap:10px;padding:8px 6px;border-bottom:1px dotted #d3cfc5;cursor:pointer;font-size:13px}
+.post:hover{background:#e3dfd5}
+.post .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.post .t.target{color:var(--link);text-decoration:underline}
+.post .meta{color:var(--dim);font-size:12px;flex:none}
+/* 含外链的帖子：整行高亮 + 徽标 */
+.post.haslink{background:#eef3ff;border-left:3px solid #1d4ed8}
+.post.haslink:hover{background:#e3ecff}
+.extbadge{display:inline-block;margin-left:6px;padding:1px 7px;font-size:11px;
+  background:#1d4ed8;color:#fff;border-radius:9px;vertical-align:middle;font-weight:bold}
+/* 幽灵搜索结果：灰色斜体，点进去 404 */
+.post.ghost{background:#f2f0eb;border-left:3px solid #b9b4a9;cursor:pointer}
+.post.ghost:hover{background:#ebe8e1}
+.broken{color:#b9b4a9;font-style:italic;padding:6px;font-size:12px}
+#postView{padding:12px 16px;font-size:13.5px;line-height:1.75}
+#postView .title{font-size:16px;font-weight:bold;color:#33302b;margin-bottom:6px}
+#postView .byline{color:var(--dim);font-size:12px;margin-bottom:14px}
+#postView .body{margin:10px 0 16px}
+#shotWrap{position:relative;display:inline-block;max-width:100%;cursor:zoom-in}
+/* 初始状态：明显失真（监控截图损坏感） */
+#shot{max-width:min(560px,100%);display:block;border:1px solid #b9b5aa;
+  filter:blur(1.8px) contrast(.82) saturate(.5) brightness(.92);
+  transition:filter 1.2s ease, opacity .42s ease;
+  image-rendering:pixelated}
+#shot.fx1{filter:blur(1.4px) contrast(.92) saturate(.58) brightness(.96)}
+#shot.fx2{filter:blur(1.0px) contrast(1.02) saturate(.66) brightness(1.0)}
+#shot.fx3{filter:blur(.5px) contrast(1.18) saturate(.6) brightness(1.06)}
+#shot.fx4{filter:blur(.2px) contrast(1.32) saturate(.55) brightness(1.12) hue-rotate(-8deg)}
+#shot.fx5{filter:contrast(1.5) saturate(.45) brightness(1.16) hue-rotate(-12deg)}
+#shot.fx6{filter:contrast(1.7) saturate(.35) brightness(1.2) hue-rotate(-18deg)}
+/* 重影层：绝对定位一个副本图片叠在下面，偏移错位（模拟相位差） */
+.shotGhost{position:absolute;left:0;top:0;max-width:min(560px,100%);
+  opacity:.35;transform:translate(4px,3px) scale(1.004);pointer-events:none;
+  mix-blend-mode:screen;transition:transform 1.2s ease, opacity 1.2s ease}
+.shotGhost.g1{opacity:.22;transform:translate(3px,2px)}
+.shotGhost.g2{opacity:.14;transform:translate(2px,1px)}
+.shotGhost.g3{opacity:.08;transform:translate(1px,1px)}
+.shotGhost.g4{opacity:.04;transform:translate(0,0)}
+.shotGhost.g5{opacity:.03;transform:translate(0,0)}
+.shotGhost.g6{opacity:.02;transform:translate(0,0)}
+#shot.zoomed{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+  max-width:96vw;max-height:92vh;z-index:200;filter:none;box-shadow:0 0 0 100vmax rgba(0,0,0,.85);cursor:zoom-out}
+/* 放大态下仍保留凝视效果（写在 .zoomed 之后，优先级更高） */
+#shot.zoomed.fx1{filter:blur(.4px) contrast(1.12) saturate(.78) brightness(1.03)}
+#shot.zoomed.fx2{filter:blur(.2px) contrast(1.2) saturate(.7) brightness(1.06)}
+#shot.zoomed.fx3{filter:contrast(1.3) saturate(.6) brightness(1.1)}
+#shot.zoomed.fx4{filter:contrast(1.42) saturate(.5) brightness(1.14) hue-rotate(-8deg)}
+/* 放大态：隐藏错位重影（避免飘移），保留滤镜效果 */
+#shot.zoomed ~ .shotGhost, body.zooming .shotGhost{display:none}
+#shotWrap .cap{color:var(--dim);font-size:11px;margin-top:4px}
+#imgnote{color:#a33;font-size:12px;margin-top:6px}
+/* 凝视旁白（显示在图片下方；放大时固定到屏幕底部，保证可见） */
+#starenote{color:#55524c;font-size:13px;font-style:italic;margin-top:8px;min-height:20px;
+  opacity:0;transition:opacity 1s}
+body.zooming #starenote{position:fixed;left:0;right:0;bottom:56px;z-index:210;
+  text-align:center;color:#d8d4ca;font-size:14px;background:rgba(0,0,0,.55);padding:8px 12px}
+.reply{padding:8px 6px;border-bottom:1px dotted #d3cfc5;font-size:13px}
+.reply .h{color:var(--dim);font-size:12px;margin-bottom:3px}
+.reply.deleted{color:#9a958b;font-style:italic;background:#e6e2d8}
+.reply.deleted .h{color:#a8a399}
+.reply .del{color:#a33;font-size:11px;margin-left:6px}
+#profile{font-size:13px;line-height:1.9}
+#profile table{border-collapse:collapse;margin:8px 0}
+#profile td{padding:3px 12px 3px 0;vertical-align:top}
+#profile td.k{color:var(--dim);width:70px}
+#profile .sig{color:#6b675e;font-style:italic;margin:8px 0}
+#profile ul{margin:6px 0 0 18px;padding:0}
+#profile li{color:var(--link);cursor:pointer}
+#dmbtn{margin-top:14px;padding:6px 14px;font-family:inherit;font-size:12px;
+  background:#d5d1c6;color:#a5a096;border:1px solid #c0bcb2;border-radius:3px;cursor:not-allowed}
+#dmerr{color:#a33;font-size:12px;margin-top:8px}
+#bbsFoot{flex:none;height:26px;display:flex;align-items:center;gap:14px;padding:0 14px;
+  background:#d8d4ca;border-top:1px solid #bdb9ae;color:#6f6b62;font-size:12px}
+#bbsFoot .right{margin-left:auto}
+button.lk{background:none;border:none;color:var(--link);text-decoration:underline;
+  font-family:inherit;font-size:13px;cursor:pointer;padding:0}
+/* 醒目外链按钮（凌曦安全） */
+a.ext{display:inline-block;padding:7px 16px;background:#1d4ed8;color:#fff;
+  border:1px solid #1a3fa8;border-radius:4px;text-decoration:none;font-weight:bold;
+  font-size:13px;letter-spacing:.5px;box-shadow:0 1px 3px rgba(0,0,0,.25);
+  transition:all .15s}
+a.ext:hover{background:#2563eb;transform:translateY(-1px);box-shadow:0 3px 8px rgba(29,78,216,.45)}
+a.ext:active{transform:translateY(0)}
+a.ext::after{content:" ↗";color:#c7dbff}
+/* 正文里的链接横幅 */
+.linkbar{margin:12px 0;padding:10px 12px;background:#eef3ff;border-left:3px solid #1d4ed8;
+  color:#33415c;font-size:13px}
+
+/* ============ 灰机终端（黑底绿字） ============ */
+#term{position:fixed;left:0;right:0;bottom:0;height:0;z-index:120;overflow:hidden;
+  display:flex;flex-direction:column;background:var(--bg);color:var(--green);
+  border-top:2px solid #1e5a2e;transition:height .25s;font-size:13px}
+#term.open{height:56vh}
+#termBody{flex:1;min-height:0;padding:10px 12px 12px;overflow-y:auto;
+  white-space:pre-wrap;word-break:break-all;line-height:1.5;
+  text-shadow:0 0 3px rgba(0,255,65,.45);-webkit-overflow-scrolling:touch}
+#termBar{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;
+  background:#0f1410;border-bottom:1px solid #16351f;color:#7ee2a1;font-size:12px}
+.tbtn{background:#132018;border:1px solid #1e5a2e;color:#7ee2a1;font-family:inherit;font-size:12px;
+  padding:5px 12px;border-radius:3px;cursor:pointer;min-width:64px}
+.tbtn:hover{background:#1a2f22;color:#b7f5cc}
+.tbtn.danger{border-color:#5a2020;color:#e08a8a}
+.tbtn.danger:hover{background:#2a1414;color:#ffb3b3}
+#termBar .right{margin-left:auto;cursor:pointer;color:#4d8a63}
+#termBar .right:hover{color:#7ee2a1}
+#termIn{flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;border-top:1px solid #16351f;background:#0c100d}
+#termIn span{color:#7ee2a1}
+#cmd{flex:1;background:transparent;border:none;outline:none;color:var(--green);font:inherit}
+#term::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.25) 0 1px,transparent 1px 3px)}
+#guardian{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:300;
+  background:#0d0d0d;color:#ffd24a;border:1px solid #6b5a1e;border-radius:4px;
+  padding:16px 20px;max-width:min(560px,86vw);display:none;font-size:14px;line-height:1.8;
+  box-shadow:0 0 40px rgba(0,0,0,.8)}
+#guardian .who{color:#8a7a33;font-size:11px;letter-spacing:2px;margin-bottom:8px}
+#guardian .ok{margin-top:12px;text-align:right;color:#c9a83a;font-size:12px;cursor:pointer}
+/* 记录板按钮 + 面板 */
+.evbtn{margin-left:14px;background:#cdc9bd;border:1px solid #b6b2a6;color:#45433d;
+  font-family:inherit;font-size:12px;padding:6px 10px;border-radius:3px;cursor:pointer;white-space:nowrap}
+.evbtn:hover{background:#c2beb2}
+.evbtn span{color:#7a2b2b;font-weight:bold}
+#evPanel{position:fixed;right:14px;top:66px;width:min(430px,92vw);max-height:74vh;z-index:220;
+  background:#efece4;color:#33302b;border:1px solid #b6b2a6;border-radius:4px;display:none;
+  box-shadow:0 8px 28px rgba(0,0,0,.4);flex-direction:column}
+#evPanel.open{display:flex}
+.evhead{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;
+  border-bottom:1px solid #d5d1c7;font-size:13px;font-weight:bold;background:#e2ded5}
+#evList{overflow-y:auto;padding:8px 12px}
+.evitem{display:flex;gap:8px;padding:7px 0;border-bottom:1px dotted #d5d1c7;font-size:12.5px}
+.evitem .id{color:#8a857c;flex:none;font-weight:bold}
+.evitem.got .id{color:#2a6b3a}
+.evitem .nm{flex:none;min-width:130px}
+.evitem.got .nm{color:#33302b}
+.evitem:not(.got) .nm{color:#a9a49a}
+.evitem .ds{color:#6b675e;font-size:12px}
+.evitem:not(.got) .ds{color:#b9b4a9;font-style:italic}
+.evfoot{padding:8px 12px;border-top:1px solid #d5d1c7;color:#8a857c;font-size:11.5px;background:#e8e5dc}
+#evToast{position:fixed;right:16px;bottom:70px;z-index:230;background:#123a1c;color:#b7f5cc;
+  border:1px solid #1e5a2e;border-radius:3px;padding:8px 12px;font-size:12.5px;display:none}
+
+/* 分析界面 */
+#anPanel{position:fixed;inset:0;z-index:340;background:#0a0a0a;color:#d8e8dc;display:none;
+  flex-direction:column;font-size:14px;line-height:1.9;
+  text-shadow:0 0 3px rgba(0,255,65,.28)}
+#anPanel.open{display:flex}
+#anPanel::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.25) 0 1px,transparent 1px 3px)}
+.anhead{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;
+  padding:12px 18px;border-bottom:1px solid #16351f;color:#7ee2a1;font-size:13px}
+#anBody{position:relative;z-index:2;flex:1;overflow-y:auto;padding:22px 8vw;max-width:900px;margin:0 auto;width:100%}
+.anstep{opacity:0;transform:translateY(6px);transition:opacity .5s,transform .5s;margin:0 0 14px;
+  padding-left:14px;border-left:2px solid #1e5a2e}
+.anstep.on{opacity:1;transform:none}
+.anstep.dim{color:#7a8a80;border-left-color:#2a3a30}
+.anstep.key{color:#b7f5cc;border-left-color:#3fae63}
+.anstep.final{color:#ffd24a;border-left-color:#6b5a1e;font-weight:bold}
+.anfoot{position:relative;z-index:2;padding:12px 18px;border-top:1px solid #16351f;text-align:center}
+.anlockinfo{color:#8a7a33;text-align:center;margin-top:10px}
+/* 催更区块 */
+#urgeBox{position:relative;z-index:2;margin:34px auto 20px;max-width:420px;text-align:center;
+  border:1px solid #1e5a2e;border-radius:6px;padding:18px 16px;background:rgba(0,255,65,.03)}
+.urgetitle{color:#7ee2a1;font-size:13px;letter-spacing:2px}
+.urgenum{margin:8px 0 2px;color:#b7f5cc;font-size:30px;font-weight:bold;
+  text-shadow:0 0 10px rgba(0,255,65,.35)}
+.urgenum .urgeunit{font-size:13px;color:#6b8757;font-weight:normal;margin-left:6px}
+.urgesub{color:#5d7364;font-size:11.5px;margin-bottom:12px}
+.urgebtn{background:#123a1c;border:1px solid #2fae63;color:#b7f5cc;font-family:inherit;
+  font-size:14px;padding:11px 26px;border-radius:4px;cursor:pointer;letter-spacing:1px;
+  transition:transform .12s, background .15s}
+.urgebtn:hover{background:#17492a}
+.urgebtn:active{transform:scale(.96)}
+.urgebtn.pop{background:#1e6b38;transform:scale(1.06)}
+.urgetip{color:#5d7364;font-size:11.5px;margin-top:10px;min-height:15px}
+
+/* 坏结局全屏 */
+#badend{position:fixed;inset:0;z-index:400;background:#070707;color:#e6e6e6;
+  padding:8vh 8vw;overflow-y:auto;font-size:15px;line-height:2;
+  text-shadow:0 0 4px rgba(255,80,80,.25)}
+#badend::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.35) 0 1px,transparent 1px 3px)}
+#badendText{position:relative;z-index:2;white-space:pre-wrap;max-width:760px}
+#badendBtn{position:relative;z-index:2;margin-top:26px}
+body.dim-bg #bbs{filter:brightness(.35) blur(1px)}
+#hint{position:fixed;left:12px;bottom:38px;z-index:130;color:#7ee2a1;font-size:12px;
+  background:rgba(10,10,10,.8);padding:4px 8px;border:1px solid #16351f;border-radius:3px}
+@media (max-width:640px){ #boards{width:104px;font-size:12px} #main{padding:10px} #term.open{height:62vh} }
+</style>
+</head>
+<body>
+
+<div id="prologue2">
+  <div id="pro2box"></div>
+  <div id="pro2next" style="display:none"><button class="tbtn" id="pro2btn" type="button">[ 打开校园论坛 ]</button></div>
+</div>
+
+<div id="bbs">
+  <div id="bbsHead">
+    <div id="logo">GREYBOOK BBS</div>
+    <div class="crumb" id="crumb">首页</div>
+    <div class="right">校园网 · 未认证下载受限<br>在线人数：<span id="online">3</span></div>
+    <button id="evBtn" class="evbtn" type="button">记录板 <span id="evCount">0/10</span></button>
+  </div>  <div id="bbsBody">
+    <div id="boards"></div>
+    <div id="main"><div class="broken">正在加载版块列表……（部分资源加载失败）</div></div>
+  </div>
+  <div id="bbsFoot">
+    <span>GREYBOOK BBS · v1.2 (2005)</span>
+    <span class="right">在线人数：<span id="online2">3</span> · 页面渲染异常请忽略</span>
+  </div>
+</div>
+
+<div id="evPanel">
+  <div class="evhead">
+    <span>证据记录板 · <span id="evProg">0/10</span></span>
+    <button class="tbtn" id="evClose" type="button">✕ 关闭</button>
+  </div>
+  <div id="evList"></div>
+  <div class="evfoot" id="evFoot">（在图片上点击可疑区域、翻看被删楼层、读缓存……都能收录证据。）</div>
+</div>
+
+<div id="anPanel">
+  <div class="anhead">
+    <span>线索分析 · <span id="anProg">0/8</span></span>
+    <button class="tbtn" id="anClose" type="button">✕ 关闭</button>
+  </div>
+  <div id="anBody"></div>
+  <div class="anfoot" id="anFoot">
+    <button class="tbtn" id="anRun" type="button">[ 开始分析 ]</button>
+  </div>
+</div>
+
+<div id="evToast"></div>
+
+<div id="term">
+  <div id="termBar">
+    <span>greyOS terminal</span>
+    <span id="sniffState" style="color:#4d8a63;font-size:11px">● 嗅探中</span>
+    <span style="margin-left:auto"></span>
+    <button class="tbtn" id="termMin" type="button">收起 ▾</button>
+    <button class="tbtn danger" id="termClose" type="button">✕ 关闭</button>
+  </div>
+  <div id="termBody"></div>
+  <div id="termIn"><span id="ps1">seasons@greybook:~$</span><input id="cmd" autocomplete="off" spellcheck="false"/></div>
+</div>
+<div id="hint">点击这里打开灰机终端（或按 <b>`</b> 键）</div>
+
+<div id="guardian">
+  <div class="who">[ GUARDIAN ]</div>
+  <div id="gtext"></div>
+  <div class="ok" id="gok">[ 知道了 ]</div>
+</div>
+
+<script>
+'use strict';
+/* 版本戳：终端 welcome 会显示，便于确认浏览器加载的是最新前端 */
+const FE_BUILD = '2026-09-25-a2.5';
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let TOKEN=null;
+let FAKE_UA='';            // 终端里 “ua <值>” 设置的伪造 UA（存 localStorage，刷新后仍生效）
+try{ FAKE_UA=localStorage.getItem('gb_ua')||''; }catch(e){}
+const api=(action,extra)=>fetch('/api/act2/act',{method:'POST',
+  headers:Object.assign({'Content-Type':'application/json'},
+    FAKE_UA ? {'X-Fake-User-Agent':FAKE_UA} : {}),
+  body:JSON.stringify(Object.assign({action,token:TOKEN},extra||{}))})
+  .then(r=>r.json())
+  .then(d=>{ if(d && d.needPass){ location.href='/gate.html'; return {}; } return d; })
+  .catch(()=>({}));
+
+/* ───────── 终端 ───────── */
+const termBody=$('#termBody');
+function tprint(t,cls){ const d=document.createElement('div'); if(cls)d.className=cls; d.textContent=t;
+  termBody.appendChild(d); termBody.scrollTop=termBody.scrollHeight;
+  if(typeof noteOutput==='function') noteOutput();
+  return d; }
+async function ttyped(t,per){ const d=tprint(''); for(const ch of t){ d.textContent+=ch;
+  termBody.scrollTop=termBody.scrollHeight;
+  if(typeof noteOutput==='function') noteOutput();
+  await sleep(per||12);} return d; }
+function openTerm(){ $('#term').classList.add('open'); $('#hint').style.display='none';
+  setTimeout(()=>$('#cmd').focus(),250); flushSniff().then(maybeFirstHint); }
+
+/* 首次进入时的提示（后端驱动） */
+let __firstHintShown=false, __lastOut=0;
+function noteOutput(){ __lastOut=Date.now(); }
+async function maybeFirstHint(){
+  if(__firstHintShown) return;
+  __firstHintShown=true;
+  for(let i=0;i<40;i++){
+    await new Promise(r=>setTimeout(r,300));
+    if(Date.now()-__lastOut > 1200) break;
+  }
+  // 文案由后端下发，前端源码里不出现
+  let txt='';
+  try{
+    const d=await fetch('/api/aware',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'terminal'})}).then(r=>r.json());
+    txt=d.hint||'';
+  }catch(e){}
+  if(!txt) return;
+  tprint('');
+  const d=tprint(''); d.style.color='#9dffb8';
+  await ttyped(txt, 120);
+  tprint('');
+}
+function minTerm(){ $('#term').classList.remove('open'); $('#hint').style.display='block'; }
+function closeTerm(){ $('#term').classList.remove('open'); $('#hint').style.display='block';
+  termBody.innerHTML=''; $('#cmd').value=''; clearSniff(); }   // 彻底关闭：清屏并停止嗅探
+async function termLines(lines,typed){ for(const l of lines){ if(typed) await ttyped(String(l),9); else tprint(String(l)); await sleep(typed?35:22);} }
+$('#hint').onclick=openTerm;
+/* 用事件委托处理标题栏按钮：先 stopPropagation，避免被 #term 的聚焦 handler 抢走 */
+$('#termBar').addEventListener('click', (e)=>{
+  const t=e.target.closest('#termMin, #termClose'); if(!t) return;
+  e.preventDefault(); e.stopPropagation();
+  if(t.id==='termMin') minTerm(); else closeTerm();
+}, true);
+document.addEventListener('keydown',(e)=>{ if(e.key==='`'){ e.preventDefault(); openTerm(); } });
+$('#term').addEventListener('click',(e)=>{
+  if(e.target.closest('.tbtn')) return;          // 点按钮时不要抢焦点
+  if($('#term').classList.contains('open')) $('#cmd').focus();
+});
+
+/* ───────── GUARDIAN ───────── */
+let gQueue=[];
+function guardian(lines){ if(!lines||!lines.length) return; gQueue=gQueue.concat(lines); showNextGuardian(); }
+function showNextGuardian(){
+  if(!gQueue.length){ $('#guardian').style.display='none'; document.body.classList.remove('dim-bg'); return; }
+  $('#gtext').textContent=gQueue.shift();
+  $('#guardian').style.display='block'; document.body.classList.add('dim-bg');
+}
+$('#gok').onclick=showNextGuardian;
+
+/* 终端当前目录 + 提示符（~ 代表 /home/seasons） */
+let CWD='/home/seasons';
+function updatePrompt(){
+  const shown = CWD.replace(/^\/home\/seasons/, '~') || '~';
+  $('#ps1').textContent = 'seasons@greybook:'+shown+'$';
+}
+async function initCwd(){
+  try{ const r=await api('fs',{op:'pwd'}); if(r && r.cwd){ CWD=r.cwd; updatePrompt(); } }catch(e){}
+  updatePrompt();
+}
+/* 回显命令行时用当前提示符 */
+function ps1Echo(cmd){ return $('#ps1').textContent+' '+cmd; }
+
+/* ───────── 证据记录板 ───────── */
+async function refreshEvidence(){
+  const r=await api('evidence');
+  if(!r || !r.list) return;
+  $('#evCount').textContent=r.found+'/'+r.total;
+  $('#evProg').textContent=r.found+'/'+r.total;
+  $('#evList').innerHTML=r.list.map(x=>
+    '<div class="evitem'+(x.got?' got':'')+'"><span class="id">'+x.id+'</span>'+
+    '<span class="nm">'+x.name+'</span><span class="ds">'+x.desc+'</span></div>').join('');
+  // 集齐后底部出现“开始分析”
+  const foot=$('#evFoot');
+  if(r.canAnalyze){
+    foot.innerHTML='<button class="tbtn" id="evAnalyze" type="button" style="width:100%">[ 线索已集齐 · 开始分析 ]</button>';
+    foot.querySelector('#evAnalyze').onclick=openAnalyze;
+  } else {
+    foot.textContent='（在图片上点击可疑区域、翻看被删楼层、读缓存……都能收录证据。）';
+  }
+  return r;
+}
+
+/* ───────── 分析界面 ───────── */
+async function openAnalyze(){
+  const r=await api('analyze');
+  if(r.locked){
+    // 未集齐：在终端里列出还差哪些
+    openTerm();
+    termLines(r.lines||[], false);
+    return;
+  }
+  // 解锁：全屏分析界面，逐条点亮
+  const p=$('#anPanel'); p.classList.add('open');
+  $('#anProg').textContent=r.found+'/'+r.total;
+  const body=$('#anBody'); body.innerHTML='';
+  $('#anFoot').style.display='none';
+  const stepEls=[];
+  (r.steps||[]).forEach(st=>{
+    const d=document.createElement('div');
+    d.className='anstep'+(/^——/.test(st.text)?' dim':(/比如现在|转过身来/.test(st.text)?' final':(/^[0-9]+ 月|三个月后|不是唯一/.test(st.text)?' key':'')));
+    d.textContent=st.text;
+    body.appendChild(d); stepEls.push(d);
+  });
+  for(const d of stepEls){ d.classList.add('on'); body.scrollTop=body.scrollHeight; await sleep(620); }
+  // 分析完成 → 给“结束本章”入口
+  $('#anFoot').style.display='block';
+  $('#anFoot').innerHTML='<button class="tbtn" id="anDone" type="button">[ 分析完成 · 合上灰机 ]</button>';
+  $('#anDone').onclick=act2Finish;
+}
+$('#anClose').onclick=()=>$('#anPanel').classList.remove('open');
+
+/* 本章收尾（分析之后的结尾画面） */
+async function act2Finish(){
+  const r=await api('end');
+  const p=$('#anPanel'), body=$('#anBody'), foot=$('#anFoot');
+  body.innerHTML=''; foot.style.display='none';
+  for(const line of (r.lines||[])){
+    const d=document.createElement('div'); d.textContent=line;
+    if(/BAD|END|───/.test(line)) d.className='anstep final on';
+    body.appendChild(d); body.scrollTop=body.scrollHeight;
+    await sleep(300);
+  }
+  if(r.guardian) guardian(r.guardian);
+  foot.style.display='block';
+  foot.innerHTML='<button class="tbtn" type="button" onclick="location.href=\'/\'">[ 回到开头 ]</button>'+
+                 '<span style="color:#6b8757;font-size:12px;margin-left:10px">第 2 章 · 完</span>';
+  // 进入下一章
+  const nextBox=document.createElement('div');
+  nextBox.style.cssText='position:relative;z-index:2;margin:30px auto 6px;max-width:420px;text-align:center';
+  nextBox.innerHTML='<div style="color:#7ee2a1;font-size:13px;letter-spacing:2px;margin-bottom:10px">'+
+    '第 3 章 · the sealed</div>'+
+    '<button id="goAct3" type="button" class="tbtn" style="min-width:180px;padding:12px 22px;font-size:14px">'+
+    '[ 继续 ]</button>'+
+    '<div style="color:#5d7364;font-size:11.5px;margin-top:10px">（需要一把密钥。）</div>';
+  $('#anBody').appendChild(nextBox);
+  nextBox.querySelector('#goAct3').onclick=()=>{ location.href='/act3.html'; };
+
+  // 催更第三章（全局共享计数，所有人可见）
+  renderUrge();
+}
+
+/* ───────── 催更第三章（全局计数 + 防爆破） ───────── */
+async function renderUrge(){
+  const box=document.createElement('div');
+  box.id='urgeBox';
+  box.innerHTML=`
+    <div class="urgetitle">第 3 章 · 还没写</div>
+    <div class="urgenum"><span id="urgeNum">--</span> <span class="urgeunit">次催更</span></div>
+    <div class="urgesub">（这个数字是所有玩家共用的，实时累加）</div>
+    <button class="urgebtn" id="urgeBtn" type="button">[ 催更第三章 ]</button>
+    <div class="urgetip" id="urgeTip">每人每分钟最多 30 次</div>`;
+  $('#anBody').appendChild(box);
+  $('#anBody').scrollTop=$('#anBody').scrollHeight;
+
+  const paint=(d)=>{
+    const n=Number(d.count||0);
+    $('#urgeNum').textContent=n.toLocaleString('en-US');
+    // 上限显示
+    $('#urgeNum').title='上限 '+(d.max||99999999).toLocaleString('en-US');
+  };
+  const get=()=>fetch('/api/act2/urge').then(r=>r.json()).then(paint).catch(()=>{});
+  get();
+
+  $('#urgeBtn').onclick=async ()=>{
+    const t=$('#urgeTip');
+    try{
+      const d=await fetch('/api/act2/urge',{method:'POST'}).then(r=>r.json());
+      paint(d);
+      if(d.ok){
+        t.style.color='#7ee2a1'; t.textContent='+1 已记下。谢谢。';
+        const b=$('#urgeBtn'); b.classList.add('pop');
+        setTimeout(()=>b.classList.remove('pop'),220);
+      } else if(d.reason==='rate-limited'){
+        const s=Math.ceil((d.remainMs||0)/1000);
+        t.style.color='#e0a33a'; t.textContent='点得太快了。请等 '+s+' 秒再试。';
+      } else if(d.reason==='too-fast'){
+        t.style.color='#e0a33a'; t.textContent='手速太快了，等一下。';
+      } else {
+        t.style.color='#e0a33a'; t.textContent='已达上限，无法再增加。';
+      }
+    }catch(e){
+      t.style.color='#a33'; t.textContent='网络异常，稍后再试。';
+    }
+  };
+  // 每 15 秒同步一次全局数字
+  window.__urgeTimer=setInterval(get, 15000);
+}
+function evToast(msg){
+  const t=$('#evToast'); if(!t) return;
+  t.textContent=msg; t.style.display='block';
+  clearTimeout(window.__evT); window.__evT=setTimeout(()=>t.style.display='none', 3200);
+}
+$('#evBtn').onclick=async ()=>{ const p=$('#evPanel');
+  if(p.classList.contains('open')){ p.classList.remove('open'); return; }
+  await refreshEvidence(); p.classList.add('open'); };
+$('#evClose').onclick=()=>$('#evPanel').classList.remove('open');
+/* 收录新证据时提示 */
+function noteEvidence(ev){
+  if(!ev) return;
+  const map={E01:'记录：画面 43% 处的人形',E02:'记录：图片自己变了',
+    E03:'记录：8 楼的编辑残留',E04:'记录：9 楼的两条记录',E05:'记录：缓存里的会话日志',
+    E06:'记录：幽灵搜索结果',E07:'记录：后台的幽灵会话',E08:'记录：被刮花的姓名牌'};
+  evToast('[+] 已收录 '+(map[ev]||ev));
+  refreshEvidence();
+}
+
+/* ───────── 图片“越看越不对”：停留在帖子页面，按秒给图片叠加强度 ───────── */
+let stareTimer=null, stareSec=0;
+function startStare(){
+  stopStare(); stareSec=0;
+  const note=$('#starenote');
+  if(note){ note.textContent='[ 凝视中 0s ]'; note.style.opacity='1'; }
+  stareTimer=setInterval(async ()=>{
+    stareSec++;
+    const nn=$('#starenote');
+    const r=await api('stare',{sec:stareSec});
+    if(nn && !(r&&r.note)) nn.textContent='[ 凝视中 '+stareSec+'s ]';   // 实时秒数，确认机制在跑
+    if(!r) return;
+    // 效果作用于图片（不写终端）
+    const im=$('#shot'), gh=$('#shotGhost');
+    if(r.fx){
+      for(let i=1;i<=6;i++){ im.classList.remove('fx'+i); if(gh) gh.classList.remove('g'+i); }
+      im.classList.add('fx'+r.fx); if(gh) gh.classList.add('g'+r.fx);
+    }
+    // 旁白显示在图片下方（不是终端）
+    const note=$('#starenote');
+    if(r.note && note){ note.textContent=r.note; note.style.opacity='1'; }
+    // 图片“自己换了一张”（A201 → A202）：整个画面闪一下再换
+    if(r.swap && !window.__swapped){
+      window.__swapped=true;
+      const alt=$('#shot').getAttribute('data-alt');
+      const wrap=$('#shotWrap');
+      if(alt && wrap){
+        wrap.style.transition='opacity .25s ease';
+        wrap.style.opacity='0.15';
+        setTimeout(()=>{
+          $('#shot').src=alt;
+          const gh=$('#shotGhost'); if(gh) gh.src=alt;
+          wrap.style.opacity='1';
+        }, 300);
+        noteEvidence('E02');     // 收录“图片自己变了”
+      }
+    }
+    if(r.guardian) guardian(r.guardian);
+    // 坏结局：被它“注意到”
+    if(r.badEnd && r.ending){ stopStare(); playBadEnd(r.ending); return; }
+  }, 1000);
+}
+function stopStare(){ if(stareTimer){ clearInterval(stareTimer); stareTimer=null; } }
+
+/* 图片区域检视：点击放大态下的某个位置 → 后端判断看到了什么 */
+async function doInspect(x,y){
+  const img = window.__swapped ? 'A202' : 'A201';   // 上报当前是哪张图
+  const r=await api('inspect',{x,y,img});
+  openTerm();
+  tprint('');
+  tprint('── 区域检视 ('+x+'%, '+y+'%) '+(r.zoneName?('· '+r.zoneName):'')+' ──');
+  await termLines(r.lines||[], false);
+  if(r.guardian) guardian(r.guardian);
+  if(r.newEvidence) noteEvidence(r.newEvidence);
+  window.__foundZones = window.__foundZones || {};
+  if(r.zone) window.__foundZones[r.zone]=true;
+}
+
+/* 坏结局：被它注意到 —— 全屏接管，逐行显示，最后给“重新开始” */
+async function playBadEnd(ending){
+  document.body.classList.remove('zooming');
+  const im=$('#shot'); if(im) im.classList.remove('zoomed');
+  const ov=document.createElement('div');
+  ov.id='badend';
+  ov.innerHTML='<div id="badendText"></div>'+
+    '<div id="badendBtn" style="display:none"><button class="tbtn" id="beRestart">[ 重新开始（R） ]</button></div>';
+  document.body.appendChild(ov);
+  document.body.classList.add('dim-bg');
+  const box=ov.querySelector('#badendText');
+  for(const line of ending.lines){
+    const d=document.createElement('div'); d.textContent=line;
+    if(/^  BAD END/.test(line)||/^BAD END/.test(line)) d.style.cssText='color:#ff6b6b;font-weight:bold';
+    if(/───/.test(line)) d.style.color='#8a4a4a';
+    box.appendChild(d);
+    box.scrollTop=box.scrollHeight;
+    await sleep(line?260:120);
+  }
+  ov.querySelector('#badendBtn').style.display='block';
+  const restart=()=>{ location.href='/act2.html'; };
+  ov.querySelector('#beRestart').onclick=restart;
+  const onKey=(e)=>{ if(e.key==='r'||e.key==='R'){ window.removeEventListener('keydown',onKey); restart(); } };
+  window.addEventListener('keydown',onKey);
+}
+
+/* ───────── 自动嗅探：浏览页面时实时抓取“泄露信息” ───────── */
+let sniffing = true;                 // 可由 closeTerm 关闭
+const sniffBuf = [];                 // 终端未打开时缓存待打印内容
+async function sniff(where){
+  if(!sniffing) return;
+  try{
+    const r = await api('sniff', { where });
+    if(!r || !r.sniff || !r.sniff.length) return;
+    if($('#term').classList.contains('open')){ await termLines(r.sniff, true); }
+    else { sniffBuf.push(r.sniff); }   // 缓存，等玩家打开终端时再吐
+  }catch(e){}
+}
+function clearSniff(){ sniffing=false; sniffBuf.length=0; $('#sniffState').textContent='○ 已停止'; }
+/* 打开终端时：先吐出缓存的嗅探结果 */
+async function flushSniff(){
+  sniffing = true; $('#sniffState').textContent='● 嗅探中';
+  while(sniffBuf.length){ const b=sniffBuf.shift(); await termLines(b, true); }
+}
+
+/* ───────── 论坛 ───────── */
+function crumb(t){ $('#crumb').textContent=t; }
+function renderBoards(boards, active){
+  const el=$('#boards'); el.innerHTML='';
+  (boards||[]).forEach(b=>{
+    const d=document.createElement('div'); d.className='b'+(b.id===active?' on':'');
+    d.innerHTML=b.name+' <small>('+b.posts+')</small>'; d.onclick=()=>openBoard(b.id); el.appendChild(d);
+  });
+  // 装饰：一个“维护中”的版块，保留老旧站点质感
+  const d=document.createElement('div'); d.className='b'; d.style.color='#a9a49a';
+  d.innerHTML='社团公告 <small>(维护中)</small>';
+  d.onclick=()=>{ crumb('社团公告'); $('#main').innerHTML='<div class="broken">该版块正在维护，无法访问。</div>'; };
+  el.appendChild(d);
+}
+async function openBoard(id){
+  const r=await api('openBoard',{boardId:id});
+  crumb(r.boardName||'版块');
+  renderBoards(window.__boards, id);
+  const main=$('#main');
+  if(!r.posts || !r.posts.length){
+    main.innerHTML='<h2>'+(r.boardName||'版块')+'</h2><div class="broken">'+
+      ((r.lines&&r.lines[0])||'加载失败')+'</div>'; return;
+  }
+  main.innerHTML='<h2>'+r.boardName+' · 共 '+r.total+' 帖（显示 '+r.posts.length+' 帖）</h2>';
+  r.posts.forEach(p=>{
+    const d=document.createElement('div');
+    d.className='post'+(p.hasLink?' haslink':'');
+    d.innerHTML='<div class="t'+(p.type==='target'?' target':'')+'">'+p.title+
+                (p.replyCount?('<span style="color:#8a857c;font-size:12px"> ['+p.replyCount+' 回复]</span>'):'')+
+                (p.hasLink?'<span class="extbadge">🔗 含外链</span>':'')+
+                '<div style="color:#a9a49a;font-size:11px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+
+                (p.excerpt||'')+'…</div></div>'+
+                '<div class="meta">'+p.author+'<br>'+p.date+'<br>'+p.views+' 浏览</div>';
+    d.onclick=()=>openPost(p.id); main.appendChild(d);
+  });
+  const n=document.createElement('div'); n.className='broken';
+  n.textContent='（共 '+r.total+' 帖，仅显示最新 '+r.posts.length+' 条；翻页功能已停用）'; main.appendChild(n);
+  if(id==='tech') sniff('board_tech');
+}
+async function openPost(pid){
+  const r=await api('openPost',{postId:pid});
+
+  // 普通帖子：正文 + 回复内联显示
+  if(!r.target){
+    if(r.notFound){ crumb('404');
+      $('#main').innerHTML='<h2 style="color:#7a2b2b">404 Not Found</h2>'+
+        '<div class="broken">'+(r.lines||[]).join('<br>')+'</div>'+
+        '<button class="lk" id="btnBack2" style="margin-top:12px">← 返回</button>';
+      $('#btnBack2').onclick=()=>openBoard('tech');
+      noteEvidence('E06');   // 收录“幽灵搜索结果”
+      return; }
+    if(!r.post){ crumb('帖子'); $('#main').innerHTML='<div class="broken">帖子不存在或已被删除。</div>'; return; }
+    const p=r.post; crumb(r.boardName||'帖子');
+    let html='<div id="postView"><div class="title">'+p.title+'</div>'+
+      '<div class="byline">楼主：'+p.author+' · '+p.date+' · 浏览 '+p.views+'</div>'+
+      '<div class="body">'+p.body+'</div>';
+    if(r.replies && r.replies.length){
+      html+='<h2 style="margin-top:18px">回复（'+r.replies.length+' 条）</h2>';
+      html+=r.replies.map(x=>{
+        let extra='';
+        if(x.link){
+          // 醒目外链按钮（新标签打开）
+          extra='<div style="margin:8px 0 2px"><a class="ext" href="'+x.link.url+
+            '" target="_blank" rel="noopener">▶ '+x.link.text+'</a></div>';
+        }
+        return '<div class="reply"><div class="h">'+x.floor+' 楼 · '+x.author+' · '+x.date+'</div>'+x.text+extra+'</div>';
+      }).join('');
+    } else {
+      html+='<div class="broken">暂无回复。</div>';
+    }
+    html+='<div style="margin-top:14px"><button class="lk" id="btnBack">← 返回版块</button></div></div>';
+    $('#main').innerHTML=html;
+    $('#btnBack').onclick=()=>openBoard(r.boardId||'tech');
+    return;
+  }
+
+  // 目标帖
+  crumb('帖子'); const p=r.post;
+  $('#main').innerHTML=`
+    <div id="postView">
+      <div class="title">${p.title}</div>
+      <div class="byline">楼主：<button class="lk" id="lnkAuthor">${p.author}</button> · ${p.date} · 浏览 ${p.views}</div>
+      <div class="body">${p.body}</div>
+      <div id="shotWrap">
+        <img id="shotGhost" class="shotGhost" src="${p.image}" alt="" aria-hidden="true"/>
+        <img id="shot" src="${p.image}" data-alt="${p.imageAlt||''}" alt="监控截图"/>
+        <div class="cap">monitor_w2_west_2020-03-14.jpg · 2.1MB · 点击放大；放大后点击图上任意位置可检视该区域</div>
+      </div>
+      <div id="starenote"></div>
+      <div id="imgnote"></div>
+      <div style="margin:14px 0">
+        <button class="lk" id="btnSave">[ 保存到灰机 inbox ]</button>
+        <span style="color:#8a857c;font-size:12px">  保存后用灰机终端分析它</span>
+      </div>
+      <div style="margin-top:8px"><button class="lk" id="btnReplies">查看回复（10 条，其中 2 条已删除）</button></div>
+      <div id="replyBox"></div>
+    </div>`;
+  $('#shot').onclick=(e)=>{
+    e.stopPropagation();
+    const im=$('#shot');
+    const rect=im.getBoundingClientRect();
+    const x=Math.round(((e.clientX-rect.left)/rect.width)*100);
+    const y=Math.round(((e.clientY-rect.top)/rect.height)*100);
+    // 临时标定模式：按 Shift 点击 = 只报坐标（便于人工对准实体位置）
+    if(e.shiftKey){ openTerm(); tprint('[标定] 你点击的位置： x='+x+'%  y='+y+'%'); return; }
+    if(im.classList.contains('zoomed')){
+      doInspect(x,y);
+      return;
+    }
+    im.classList.add('zoomed');
+    document.body.classList.add('zooming'); startStare();
+  };
+  // 点空白处收起（用一次性委托，避免多次 openPost 造成监听器累积）
+  if(!window.__shotEscBound){
+    window.__shotEscBound=true;
+    document.addEventListener('click',(e)=>{
+      const s=$('#shot'); if(!s) return;
+      if(s.classList.contains('zoomed') && e.target.id!=='shot'){
+        s.classList.remove('zoomed'); document.body.classList.remove('zooming'); stopStare(); }
+    });
+  }
+  $('#shot').onerror=()=>{ const n=$('#imgnote'); if(n) n.textContent='图片加载失败，请刷新页面。'; };
+  $('#lnkAuthor').onclick=()=>openProfile();
+  $('#btnSave').onclick=async ()=>{ const s=await api('saveImage');
+    const n=$('#imgnote'); if(n) n.textContent=(s.lines||[]).join(' ');
+    openTerm(); tprint(''); tprint('（图片已保存。试着在终端里分析它。）'); };
+  $('#btnReplies').onclick=async ()=>{ const rr=await api('readReplies'); renderReplies(rr.replies); };
+  sniff('post_104');
+}
+function renderReplies(replies){
+  const box=$('#replyBox'); box.innerHTML='<h2 style="margin-top:16px">回复（'+replies.length+' 条）</h2>';
+  replies.forEach(r=>{
+    const d=document.createElement('div'); d.className='reply'+(r.deleted?' deleted':'');
+    d.innerHTML='<div class="h">'+r.floor+' 楼 · '+r.author+' · '+r.date+
+      (r.deleted?'<span class="del">[该楼层已被删除]</span>':'')+'</div>'+r.text;
+    // 楼层附加操作
+    if(r.deleted){
+      const btn=document.createElement('button');
+      btn.className='lk'; btn.style.marginLeft='8px';
+      btn.textContent = window.__isAdmin ? '[ 查看编辑记录 ]' : '[ 查看编辑记录 🔒 ]';
+      btn.title = window.__isAdmin ? '管理员权限' : '需要管理员权限';
+      btn.onclick=()=>showEdits(r.floor);
+      d.appendChild(btn);
+      const box2=document.createElement('div'); box2.id='editbox'+r.floor; box2.style.marginTop='6px';
+      d.appendChild(box2);
+    }
+    box.appendChild(d);
+  });
+  const w=document.createElement('div'); w.className='broken';
+  w.textContent='（提示：8 楼、9 楼内容已被楼主删除。部分编辑记录仍保留在服务器上。）';
+  box.appendChild(w);
+  $('#main').scrollTop=$('#main').scrollHeight;
+  sniff('replies');
+}
+
+/* 楼层编辑历史：展示被删前的每个版本 */
+async function showEdits(floor){
+  const box=$('#editbox'+floor); if(!box) return;
+  if(box.dataset.loaded){ box.innerHTML=''; delete box.dataset.loaded; return; }   // 再点收起
+  const r=await api('edits',{floor});
+  // 后端拒绝
+  if(r.denied){
+    box.innerHTML='<div style="background:#efe7e7;border-left:3px solid #a33;padding:8px 10px;'+
+      'font-size:12.5px;color:#7a2b2b">'+(r.lines||[]).join('<br>')+
+      '<br><span style="color:#8a857c">（权限不足。）</span></div>';
+    box.dataset.loaded='1';
+    return;
+  }
+  let html='<div style="background:#e6e2d8;border-left:3px solid #a33;padding:8px 10px;font-size:12.5px;color:#5a5750">';
+  (r.history||[]).forEach(h=>{
+    const isDel = (h.rev==='del');
+    const tag = isDel ? '<b style="color:#a33">[ 删除 ]</b>' : '<b>rev'+h.rev+'</b>';
+    html+='<div style="margin:6px 0">'+tag+' <span style="color:#8a857c">'+h.time+'</span><br>'+
+      '<span style="color:#33302b">'+h.text+'</span>'+
+      (h.note?('<div style="color:#8a857c;font-style:italic;margin-top:4px">'+h.note+'</div>'):'')+'</div>';
+  });
+  html+='</div>';
+  box.innerHTML=html; box.dataset.loaded='1';
+  // 证据（E03/E04）由后端按 readEdits 派生，这里刷新记录板即可
+  refreshEvidence();
+  if(r.guardian) guardian(r.guardian);
+}
+async function openProfile(){
+  const r=await api('profile'); const p=r.profile;
+  if(r.guardianAuto) guardian(r.guardianAuto);
+  crumb('用户主页');
+  $('#main').innerHTML=`
+    <div id="profile">
+      <h2>${p.name} 的主页</h2>
+      <table>
+        <tr><td class="k">等级</td><td>${p.level}</td></tr>
+        <tr><td class="k">注册</td><td>${p.reg}</td></tr>
+        <tr><td class="k">最后登录</td><td>${p.lastLogin}</td></tr>
+      </table>
+      <div class="sig">签名：${p.signature}</div>
+      <div>最近帖子：</div>
+      <ul>${p.posts.map(t=>'<li>'+t+'</li>').join('')}</ul>
+      <button id="dmbtn">发送私信</button>
+      <div id="dmerr"></div>
+    </div>`;
+  $('#dmbtn').onclick=async ()=>{ const d=await api('dm'); $('#dmerr').textContent=d.dmError||'';
+    if(d.guardianAuto) guardian(d.guardianAuto); };
+  sniff('profile');
+}
+
+/* ───────── 终端命令 ───────── */
+$('#cmd').addEventListener('keydown', async (e)=>{
+  if(e.key!=='Enter') return;
+  const v=$('#cmd').value.trim(); $('#cmd').value='';
+  tprint(ps1Echo(v));
+  if(!v) return;
+  // 管道符：command1 | command2 | ...
+  if(v.indexOf('|')>=0){
+    const stages=v.split('|').map(x=>x.trim()).filter(Boolean);
+    const r=await api('pipe',{stages});
+    await termLines(r.lines||[],false);
+    if(/cat|ls|grep/.test(v)) noteEvidence('E05');
+    return;
+  }
+  if(/^help$/.test(v)){ const r=await api('help'); await termLines(r.lines,false); return; }
+  // 抓包：模拟嗅探明文 HTTP 请求（可发现管理端期望的 UA）
+  if(/^(sniff-http|tcpdump|capture)\b/.test(v)){
+    const target=v.replace(/^(sniff-http|tcpdump|capture)\s*/,'').trim();
+    const r=await api('capture',{target}); await termLines(r.lines,false); return;
+  }
+  if(/image-analyze/.test(v)){
+    const r=await api('analyze');
+    await termLines(r.lines, true);
+    if(r.guardian) guardian(r.guardian);
+    if(r.hintAfter){ tprint(''); tprint(r.hintAfter); }
+    return;
+  }
+  // ── 内置命令 ──
+  if(/^whoami$/.test(v)){
+    tprint(ps1Echo(v));
+    let d={};
+    try{ d=await fetch('/api/aware',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({action:'terminal'})}).then(r=>r.json()); }catch(e){}
+    for(const line of (d.whoami||[])){ if(line) tprint(line); else tprint(''); await sleep(320); }
+    await sleep(600);
+    if(d.url){ location.href=d.url; }
+    return;
+  }
+  // ── 文件系统：cd / ls / cat / pwd（像真系统一样可进出目录）──
+  if(/^pwd$/.test(v)){ const r=await api('fs',{op:'pwd'}); await termLines(r.lines,false); return; }
+  if(/^cd\b/.test(v)){
+    const arg=v.replace(/^cd\s*/,'').trim();
+    const r=await api('fs',{op:'cd',arg});
+    if(r.lines && r.lines.length) await termLines(r.lines,false);
+    CWD=r.cwd||CWD; updatePrompt();
+    return;
+  }
+  if(/^ls\b/.test(v)){
+    const rest=v.replace(/^ls\s*/,'').trim();
+    const all=/(^|\s)(-a|-la|-al)(\s|$)/.test(rest);
+    const arg=rest.replace(/(^|\s)(-a|-la|-al)(\s|$)/g,' ').trim();
+    const r=await api('fs',{op:'ls',arg,all});
+    await termLines(r.lines,false); return;
+  }
+  if(/^cat\b/.test(v)){
+    const arg=v.replace(/^cat\s*/,'').trim();
+    if(!arg){ tprint('cat: 缺少文件名。用法：cat <文件>'); return; }
+    const r=await api('fs',{op:'cat',arg});
+    await termLines(r.lines,false);
+    if(!r.lines.some(l=>/No such file|Is a directory/.test(l))) noteEvidence('E05');
+    return;
+  }
+  if(/^grep\b/.test(v)){
+    const kw=v.replace(/^grep\s+/,'').replace(/^["']|["']$/g,'').trim();
+    const r=await api('cache',{op:'grep',kw}); await termLines(r.lines,false); noteEvidence('E05'); return;
+  }
+  if(/^history$/.test(v)){ const r=await api('history'); await termLines(r.lines,false); return; }
+  if(/^search\b/.test(v)){
+    const q=v.replace(/^search\s*/,'').trim();
+    tprint('[debug] search q='+q+' build='+FE_BUILD);
+    try{
+      const r=await api('search',{q});
+      if(!r || r.error){ tprint('[debug] api 返回异常: '+JSON.stringify(r)); return; }
+      await termLines(r.lines||[], false);
+      if(r.results){ tprint(''); tprint('（在论坛页面查看结果）'); renderSearch(r.q, r.results); }
+      if(r.guardianAuto) guardian(r.guardianAuto);
+    }catch(err){ tprint('[debug] 出错: '+err.message); }
+    return;
+  }
+  // 终端命令：设置内嵌浏览器标识
+  if(/^ua\b|^set-ua\b/.test(v)){
+    const m=v.replace(/^(set-)?ua\s*/,'').trim();
+    if(!m){ tprint('当前伪装 UA：'+(FAKE_UA||'(未设置)')); tprint('用法：ua GreyBook-Admin/1.0'); return; }
+    FAKE_UA=m; try{ localStorage.setItem('gb_ua', m); }catch(e){}
+    tprint('已设置伪装 User-Agent：'+m);
+    tprint('（正在重新加载……）');
+    await sleep(800);
+    location.reload();
+    return;
+  }
+  if(/^ua-reset\b/.test(v)){
+    FAKE_UA=''; try{ localStorage.removeItem('gb_ua'); }catch(e){}
+    tprint('已恢复默认 UA。'); await sleep(500); location.reload(); return;
+  }
+  if(/^cd\b/.test(v)){ tprint('cd: 本终端不支持切换目录（图形界面点浏览）。'); return; }
+  if(/\.enc/.test(v)){ tprint('Salted__'+Math.random().toString(16).slice(2,18));
+    tprint('[!] 加密文件（AES-128-CBC）。直接 cat 只有乱码。'); return; }
+  tprint(v.split(/\s+/)[0]+': command not found');
+});
+
+/* ───────── 开场过渡：为什么他会去翻那个论坛 ───────── */
+async function playIntro(){
+  const box=$('#pro2box');
+  const step = async (t, cls) => {
+    const d=document.createElement('div'); d.className='p2line'+(cls?' '+cls:'');
+    if(cls==='time') d.innerHTML='<span>'+t+'</span>'; else d.textContent=t;
+    box.appendChild(d); requestAnimationFrame(()=>d.classList.add('on'));
+    box.parentElement.scrollTop = box.parentElement.scrollHeight;
+    await sleep(cls==='time'?520:1000);
+  };
+  await step('第二天。早上 8:04。','time');
+  await step('三教 305。点名的老师念到一半，你在最后一排睡着了。');
+  await step('昨晚的一切像一场很长的梦——灰机、CHAT-LEGACY、那条亮起来的好友头像。');
+  await step('醒来时你甚至不确定：那台五年没开的机器，真的响过吗？','dim');
+  await sleep(400);
+
+  await step('上午 10:12。你的手表震了一下。','time');
+
+  /* 微信式消息行：左侧（对方）/ 右侧（自己） */
+  const Chat = async (text, me, opts) => {
+    opts = opts || {};
+    const row=document.createElement('div');
+    row.className='chatrow'+(me?' me':'');
+    const av=document.createElement('div'); av.className='avatar';
+    av.textContent = me ? '我' : (opts.avatar || '?');
+    const bub=document.createElement('div'); bub.className='bubble'+(opts.cls?(' '+opts.cls):'');
+    bub.textContent=text;
+    row.appendChild(av); row.appendChild(bub);
+    const wrap=document.createElement('div'); wrap.className='p2line'; wrap.appendChild(row);
+    box.appendChild(wrap); requestAnimationFrame(()=>wrap.classList.add('on'));
+    box.parentElement.scrollTop = box.parentElement.scrollHeight;
+    await sleep(opts.wait==null?1050:opts.wait);
+  };
+  const Time = async (t) => {
+    const d=document.createElement('div'); d.className='p2line time';
+    d.innerHTML='<span>'+t+'</span>';
+    box.appendChild(d); requestAnimationFrame(()=>d.classList.add('on'));
+    await sleep(500);
+  };
+  const Note = async (t) => {
+    const d=document.createElement('div'); d.className='p2line dim'; d.textContent=t;
+    box.appendChild(d); requestAnimationFrame(()=>d.classList.add('on'));
+    box.parentElement.scrollTop = box.parentElement.scrollHeight;
+    await sleep(900);
+  };
+
+  await Time('10:12');
+  await Chat('你昨晚是不是开机了？那台改装的灰机。');
+  await Note('未知号码。没有备注，号码没有归属地。');
+  await Chat('你是不是还进了一个叫 CHAT-LEGACY 的老软件。');
+  await Chat('上面有个人跟你说话。她不是她。');
+  await Chat('？你是谁', true, {wait:800});
+  await Chat('别问我是谁。你先把那件事查清楚。');
+  await Chat('去校园论坛，技术宅版。');
+  await Chat('那儿有个叫 afterfuture 的人。');
+  await Chat('他拍了张照片，发上来，问大家哪里不对。');
+  await Chat('第二天他就删了。');
+  await sleep(400);
+  await Chat('（对方撤回了一条消息）', false, {cls:'unknown', wait:1200});
+  await Note('你盯着屏幕看了很久。');
+  await Note('——「她不是她」。这句话，和昨晚那个头像亮起来的时候，一样冷。');
+
+  $('#pro2next').style.display='block';
+}
+
+$('#pro2btn').onclick=async ()=>{
+  $('#prologue2').style.display='none';
+  startBbs();
+};
+
+/* ───────── 启动 ───────── */
+(async function(){
+  const q=new URLSearchParams(location.search);
+  TOKEN=q.get('t');
+  if(!TOKEN){ location.href='/gate.html'; return; }   // 没带令牌 → 回入口校验页
+  $('#bbs').style.display='none';
+  // 先演开场过渡：解释他为什么来翻这个论坛
+  await playIntro();
+})();
+
+/* 进入论坛 */
+async function startBbs(){
+  $('#prologue2').style.display='none';
+  $('#bbs').style.display='flex';
+  const r=await api('init');
+  if(r.error){ location.href='/act2.html'; return; }   // 令牌失效 → 回门控
+  window.__boards=r.boards;
+  window.__isAdmin=!!r.admin;      // 会话标记
+  $('#online').textContent=r.online; $('#online2').textContent=r.online;
+  renderBoards(r.boards, null);
+  // 终端启动信息（含版本戳，便于确认前端版本）
+  tprint('greyOS terminal  · build '+FE_BUILD);
+  tprint('输入 help 查看可用工具。');
+  tprint('');
+  initCwd();
+  refreshEvidence();
+  $('#main').innerHTML='<h2>校园论坛 · 版块列表</h2>'+
+    '<div class="broken">（提示：本站部分图片与样式加载失败，属正常现象。）</div>'+
+    '<div style="padding:8px;color:#6b675e;font-size:13px;line-height:2">'+
+    '置顶：【公告】校园网维护通知（2019-03-10）<br>'+
+    '置顶：【招新】摄影社长期招人<br>'+
+    '置顶：【提醒】体育馆西侧走廊暂停使用（2019-03）</div>'+
+    '<div style="padding:8px;color:#8a857c;font-size:12px">'+
+    '提示：去【技术宅】版块翻翻旧帖。</div>';
+  // 后端返回的额外入口
+  if(r.admin){
+    const main=$('#main');
+    const box=document.createElement('div');
+    box.style.cssText='margin:14px 0;padding:10px;border:1px dashed #a33;background:#efe7e7;color:#7a2b2b;font-size:13px';
+    box.innerHTML='⚠ 检测到更高权限 —— <button class="lk" id="lnkAdmin" style="color:#a33">进入管理后台</button>';
+    main.appendChild(box);
+    box.querySelector('#lnkAdmin').onclick=openAdmin;
+  }
+  sniff('online');
+}
+
+/* 搜索结果页（在论坛主区域渲染） */
+function renderSearch(q, results){
+  crumb('搜索：'+q);
+  let html='<h2>搜索 “'+q+'” · 共 '+results.length+' 条结果</h2>';
+  results.forEach(r=>{
+    if(r.ghost){
+      html+='<div class="post ghost"><div class="t" style="color:#9a958b;font-style:italic">'+
+        r.title+'</div><div class="meta">'+r.author+'<br>'+r.date+'</div></div>';
+    } else {
+      html+='<div class="post" data-pid="'+r.id+'"><div class="t">'+r.title+
+        (r.note?('<span class="extbadge" style="background:#8a857c">'+r.note+'</span>'):'')+
+        '</div><div class="meta">'+r.author+'<br>'+r.date+'</div></div>';
+    }
+  });
+  html+='<div class="broken">（提示：带删除标记的结果无法打开。）</div>';
+  $('#main').innerHTML=html;
+  $('#main').querySelectorAll('.post[data-pid]').forEach(d=>{
+    d.onclick=()=>openPost(Number(d.getAttribute('data-pid')));
+  });
+  const g=$('#main').querySelector('.post.ghost');
+  if(g) g.onclick=()=>openPost(999);      // 幽灵帖 → 404
+}
+
+/* 后台视图 */
+async function openAdmin(){
+  const r=await api('admin');
+  crumb('管理后台');
+  if(r.denied){
+    $('#main').innerHTML='<h2 style="color:#7a2b2b">403 Forbidden</h2>'+
+      '<div class="broken" style="color:#a33">权限不足：你不是管理员。</div>'+
+      '<div style="margin-top:12px;color:#5a5750;font-size:13px;line-height:2">'+
+      '这个老论坛的权限校验很旧——它只看请求头。<br>'+
+      '打开灰机终端，试试：<br>'+
+      '<code style="background:#e6e2d8;padding:2px 6px">sniff-http /admin.php</code><br>'+
+      '</div>'+
+      '<button class="lk" id="lnkOpenTerm" style="margin-top:10px">打开灰机终端</button>';
+    $('#lnkOpenTerm').onclick=openTerm;
+    return;
+  }
+  const p=r.panel;
+  $('#main').innerHTML='<h2 style="color:#7a2b2b">'+p.title+'</h2>'+
+    '<div class="broken" style="color:#a33">'+p.warn+'</div>'+
+    '<table style="border-collapse:collapse;margin:10px 0;font-size:13px">'+
+      p.items.map(it=>'<tr><td style="padding:4px 12px 4px 0;color:#8a857c;vertical-align:top;white-space:nowrap">'+it.k+'</td>'+
+        '<td style="padding:4px 0">'+it.v+'</td></tr>').join('')+
+    '</table>'+
+    '<div style="margin-top:12px;color:#6b675e;font-size:13px">可读取文件（static_cache/）：</div>'+
+    '<ul style="margin:6px 0 0 18px;color:#2a5db0;font-size:13px">'+
+      p.files.map(f=>'<li style="cursor:pointer" data-f="'+f+'">'+f+'</li>').join('')+
+    '</ul>'+
+    '<div id="admfile" style="margin-top:12px"></div>';
+  // 点击文件：向后端请求内容（内容不在前端）
+  $('#main').querySelectorAll('li[data-f]').forEach(li=>{
+    li.onclick=async ()=>{
+      const f=li.getAttribute('data-f');
+      const el=$('#admfile');
+      el.innerHTML='<div class="broken">读取中……</div>';
+      const r=await api('admin',{file:f});
+      if(r && r.content){
+        const pre=document.createElement('pre');
+        pre.style.cssText='background:#e6e2d8;padding:10px;font-size:12px;white-space:pre-wrap';
+        pre.textContent=r.content;
+        el.innerHTML=''; el.appendChild(pre);
+      } else {
+        el.innerHTML='<div class="broken">'+(((r&&r.lines)||['（无法读取）']).join('<br>'))+'</div>';
+      }
+    };
+  });
+}
+
+
+/* 入口门控界面已独立到 gate.html */
+</script>
+</body>
+</html>

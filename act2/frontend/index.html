@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<!--
+  《in the future》 Act I —— 渲染层前端
+  剧情状态机、文件系统、密码判定、命令解析、注入检测全部在后端（/api/game）。
+  本文件只负责：按后端返回的 lines/prompt/input 渲染终端、按键捕获、逐字打印。
+  查看源代码无法得知谜底（如密码、注入特征、远程行为）。
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>in the future</title>
+<style>
+/* 本地自托管等宽字体：Noto Sans Mono（西文等宽）+ Noto Sans SC（中文）。
+   中英混排时中文约占 2 列宽，保证终端框线严格对齐。 */
+@font-face{ font-family:'TermMono'; src:url('fonts/noto-mono.ttf') format('truetype'); font-display:swap; unicode-range:U+0000-2FFF,U+3000-30FF,U+FF00-FFEF; }
+@font-face{ font-family:'TermMono'; src:url('fonts/noto-sc.ttf') format('truetype'); font-display:swap; unicode-range:U+4E00-9FFF,U+3400-4DBF; }
+:root{ --green:#00ff41; --white:#e0e0e0; --dim:#6b6b6b; --blue:#00aaff; --red:#ff3344; --bg:#0a0a0a; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;
+  /* TermMono = 本地等宽中文字体（中文 2 列），回退系统等宽字体栈 */
+  font-family:"TermMono","Sarasa Mono SC","Noto Sans Mono CJK SC","MS Gothic",Menlo,Consolas,"Courier New",monospace;overflow:hidden}
+#crt{position:relative;height:100%;background:var(--bg);color:var(--green);overflow:hidden;cursor:text;
+  text-shadow:0 0 3px rgba(0,255,65,.55),0 0 12px rgba(0,255,65,.18);
+  image-rendering:pixelated;font-smooth:never;-webkit-font-smoothing:none}
+#crt.remote{color:var(--blue)}
+#crt::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.22) 0 1px,transparent 1px 3px)}
+#crt::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:51;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%)}
+/* ===== 老式故障/波纹屏（全局所有界面生效） ===== */
+/* 波纹：缓慢滚动的横向水波带 */
+#crt .ripple{position:absolute;inset:0;pointer-events:none;z-index:52;opacity:.10;
+  background:repeating-linear-gradient(to bottom,rgba(0,255,65,.14) 0 2px,transparent 2px 9px);
+  animation:rippleMove 7s linear infinite}
+@keyframes rippleMove{0%{transform:translateY(0)}100%{transform:translateY(9px)}}
+/* 偶发故障：随机抖动 + 色差分离 */
+#crt.glitch{animation:glitchShake .35s steps(2) infinite}
+@keyframes glitchShake{
+  0%{transform:translate(0,0);filter:none}
+  25%{transform:translate(-2px,1px);filter:hue-rotate(12deg) saturate(1.3)}
+  50%{transform:translate(1px,-1px);filter:contrast(1.25)}
+  75%{transform:translate(-1px,2px);filter:hue-rotate(-10deg)}
+  100%{transform:translate(0,0);filter:none}}
+/* 屏幕边缘轻微暗角 + 弧形（老式凸面管） */
+#crt .vignette{position:absolute;inset:0;pointer-events:none;z-index:53;
+  box-shadow:inset 0 0 90px 24px rgba(0,0,0,.65)}
+#term{position:absolute;inset:0;z-index:10;font-size:16px;line-height:1.45;
+  white-space:pre-wrap;word-break:break-all;overflow-y:auto;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  /* 上/下/左/右留白由 JS 动态设置：底部 = 输入区实际高度，内容永不被输入框盖住 */
+  padding:14px 16px var(--pad-bottom, 70px) 16px}
+#crt.remote #term{text-shadow:0 0 6px rgba(0,170,255,.35)}
+.line{min-height:1.45em}.dim{color:var(--dim)}.white{color:var(--white)}
+.blue{color:var(--blue)}.red{color:var(--red)}
+.online{color:var(--green);font-weight:bold}.offline{color:var(--dim)}
+.filecard{border:1px dashed var(--white);color:var(--white);padding:6px 10px;margin:6px 0;display:inline-block}
+.sys{color:var(--white)}
+#inputline{position:absolute;left:0;right:0;bottom:0;z-index:40;display:flex;align-items:center;gap:8px;
+  padding:10px 16px;background:linear-gradient(transparent,var(--bg) 35%)}
+#prompt{color:var(--green);white-space:pre;letter-spacing:.5px}
+#crt.remote #prompt{color:var(--blue)}
+#typed{color:inherit;white-space:pre;letter-spacing:.5px}
+#cursor{color:var(--green);animation:blink 1s steps(1) infinite;user-select:none}
+#crt.remote #cursor{color:var(--blue)}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+#crt.alert{animation:alertFlash 1s linear 1}
+@keyframes alertFlash{0%,100%{box-shadow:none}15%{box-shadow:inset 0 0 140px 40px rgba(255,30,50,.85)}
+  35%{box-shadow:none}55%{box-shadow:inset 0 0 140px 40px rgba(255,30,50,.85)}75%{box-shadow:none}}
+.flash-red{color:var(--red)!important;font-weight:bold}
+.chat-wrap{display:flex;gap:0;border:1px solid var(--dim);height:50vh;min-height:260px}
+.chat-side{width:150px;border-right:1px solid var(--dim);overflow-y:auto;padding:6px 8px;flex:none}
+.chat-side .me{color:var(--dim);margin-bottom:6px}
+.chat-side .buddy{padding:2px 0;white-space:nowrap}
+.chat-main{flex:1;overflow-y:auto;padding:6px 10px}
+.chat-inputbar{display:flex;gap:8px;align-items:center;margin-top:6px;border:1px solid var(--dim);padding:6px 8px}
+.chat-inputbar .opts{white-space:nowrap;color:var(--white)}
+.chat-inputbar .cur{color:var(--green);animation:blink 1s steps(1) infinite}
+@media (max-width:640px){
+  #term{font-size:13px;padding:10px 10px 96px}
+  .chat-side{width:96px;font-size:12px}
+  .chat-wrap{height:42vh;min-height:200px}
+  #inputline{padding:8px 8px;font-size:13px}
+  .filecard{font-size:12px}
+  h2{font-size:1.15em}
+}
+/* 移动端辅助按键栏（仅触摸设备显示，单行横向滚动以节省高度） */
+#keybar{display:none;position:absolute;left:0;right:0;bottom:0;z-index:45;
+  gap:5px;padding:6px 6px 8px;background:rgba(10,10,10,.94);border-top:1px solid #1e3a24;
+  flex-wrap:nowrap;overflow-x:auto;justify-content:center;-webkit-overflow-scrolling:touch}
+#keybar button{background:rgba(0,255,65,.06);color:var(--green);border:1px solid #1e5a2e;
+  border-radius:4px;padding:8px 10px;font-family:inherit;font-size:13px;min-width:40px;cursor:pointer;flex:0 0 auto}
+#keybar button:active{background:rgba(0,255,65,.25)}
+#keybar button.wide{min-width:58px}
+body.touch #keybar{display:flex}
+body.touch #inputline{bottom:96px}   /* 触摸设备：默认就抬高，给按键栏 + 浏览器工具栏留位 */
+/* 键盘弹出时：把 #crt 本身压缩到“可视区高度”，输入区随之贴到键盘上方。
+   这比用 fixed/top 计算更稳，能兼容内嵌浏览器（微信/QQ）。 */
+body.kb-open #crt{ height:var(--vvh, 100vh) !important; }
+body.kb-open #keybar{ bottom:26px; }
+body.kb-open #inputline{ bottom:52px; }
+body.kb-open #term{ padding-bottom:calc(var(--pad-bottom, 70px) + var(--kb-offset, 0px)); }
+/* 移动端屏幕高度限制（避免 iOS 地址栏导致的 100vh 抖动） */
+@media (max-width:640px){
+  #crt{height:100vh}
+  #term{padding-bottom:var(--pad-bottom, 120px)}
+}
+/* ===== 输入区收纳把手（移动端）：点击可收起/展开输入行，方便滚动查看历史输出 ===== */
+#handle{display:none;position:absolute;left:0;right:0;bottom:0;z-index:46;height:26px;
+  align-items:center;justify-content:center;cursor:pointer;user-select:none;
+  color:var(--dim);font-size:12px;letter-spacing:2px;background:rgba(10,10,10,.9)}
+body.touch #handle{display:flex}
+body.kb-open #handle{ bottom:0; }
+#handle .grip{display:block;width:52px;height:4px;border-radius:3px;background:#1e5a2e;margin:0 auto 3px}
+/* 收起状态：隐藏输入行与按键栏，终端全屏可滚动 */
+body.typing-hidden #inputline,
+body.typing-hidden #keybar{ display:none !important; }
+body.typing-hidden #term{ padding-bottom:40px; }  /* 收起输入区时不需要留白 */
+/* 输入行/按键栏需为把手让位 */
+body.touch #inputline{ bottom:120px; }
+body.touch #keybar{ bottom:26px; }
+body.kb-open #inputline{ bottom:64px; }
+body.kb-open #keybar{ bottom:26px; }
+</style>
+</head>
+<body>
+<div id="crt">
+  <div id="term"></div>
+  <div id="inputline" style="display:none;">
+    <span id="prompt"></span><span id="typed"></span>
+  </div>
+  <!-- 移动端输入桥：一个几乎透明但可聚焦的真实 input。
+       手机虚拟键盘只在真实 input 聚焦时弹出，因此用它把输入转发给 LineEditor。 -->
+  <input id="mobinput" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+         inputmode="text" style="position:absolute;left:-9999px;top:0;width:1px;height:1px;opacity:0;"/>
+  <!-- 移动端辅助按键栏（方向/历史/Tab 等，触屏友好） -->
+  <div id="keybar"></div>
+  <!-- 输入区收纳把手：点击收起/展开输入行，方便上下滚动查看输出 -->
+  <div id="handle"><span class="grip"></span></div>
+  <div class="ripple"></div>
+  <div class="vignette"></div>
+</div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const $crt=$('crt'),$term=$('term'),$line=$('inputline'),$prompt=$('prompt'),$typed=$('typed');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const rand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
+/* 终端底部留白 = 输入区（输入行 + 按键栏 + 把手）实际高度，
+   保证滚到底时最后一行输出始终在输入框上方，不被遮挡。 */
+function syncBottomPad(){
+  let h=0;
+  const vis=(el)=>el && getComputedStyle(el).display!=='none';
+  if(vis($line)) h+=($line.offsetHeight||40);
+  const kb=document.getElementById('keybar'); if(vis(kb)) h+=(kb.offsetHeight||0);
+  const hd=document.getElementById('handle'); if(vis(hd)) h+=(hd.offsetHeight||0);
+  document.documentElement.style.setProperty('--pad-bottom', (h+18)+'px');
+}
+/* 自动滚底的“跟随”状态：
+   只有玩家本来就在底部附近时才自动跟随最新输出；
+   一旦玩家向上滚动阅读历史，就停止自动拉回，直到他重新滚回底部。 */
+let followBottom = true;
+const BOTTOM_EPS = 48;   // 距离底部多少像素内视为“在底部”
+(function watchScroll(){
+  const el=$term;
+  const onScroll=()=>{
+    const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+    followBottom = (dist <= BOTTOM_EPS);
+  };
+  el.addEventListener('scroll', onScroll, {passive:true});
+  el.addEventListener('touchmove', ()=>{ setTimeout(onScroll,0); }, {passive:true});
+  el.addEventListener('wheel', onScroll, {passive:true});
+})();
+/* 终端底部留白 = 输入区实际高度，保证最新输出不被输入框盖住 */
+function syncBottomPad(){
+  let h=0;
+  const vis=(el)=>el && getComputedStyle(el).display!=='none';
+  if(vis($line)) h+=($line.offsetHeight||40);
+  const kb=document.getElementById('keybar'); if(vis(kb)) h+=(kb.offsetHeight||0);
+  const hd=document.getElementById('handle'); if(vis(hd)) h+=(hd.offsetHeight||0);
+  document.documentElement.style.setProperty('--pad-bottom', (h+18)+'px');
+}
+function scrollBottom(){
+  syncBottomPad();
+  if(!followBottom) return;      // 玩家正在翻阅历史：不要把他拽回底部
+  $term.scrollTop=$term.scrollHeight;
+}
+/* 强制滚到底（清屏/切换场景等需要重置视图时用） */
+function forceScrollBottom(){ followBottom=true; syncBottomPad(); $term.scrollTop=$term.scrollHeight; }
+function print(text,cls){ const d=document.createElement('div'); d.className='line'+(cls?' '+cls:''); d.textContent=text; $term.appendChild(d); scrollBottom(); return d; }
+async function printTyped(text,per,cls){ const d=document.createElement('div'); d.className='line'+(cls?' '+cls:''); $term.appendChild(d); for(const ch of text){ d.textContent+=ch; scrollBottom(); await sleep(per||55);} return d; }
+function clearScreen(){ $term.innerHTML=''; forceScrollBottom(); }
+
+/* ---------- 后端通信 ---------- */
+let TOKEN=null;
+async function api(action,payload){
+  const r=await fetch('/api/game',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action,token:TOKEN,payload:payload||''})});
+  return r.json();
+}
+
+/* ---------- 终端状态 ---------- */
+let mode='line';     // line/password/chat/remote
+let echo=true;
+let waiting=false;
+
+/* =========================================================================
+   LineEditor —— 类 Linux 命令行编辑器
+   · 上/下键：翻阅历史命令（同一 mode 内共享历史）
+   · 左/右键：在行内移动光标（Home/End 跳到行首/行尾）
+   · Backspace/Delete：删除光标前后字符
+   · Ctrl+U / Ctrl+K / Ctrl+A / Ctrl+E / Ctrl+W：常用快捷编辑
+   渲染：把文本按光标位置切成两半，中间插入可见光标块。
+   ========================================================================= */
+const HISTORY = { line:[], remote:[], chat:[] };   // 各模式独立历史
+const HIST_MAX = 50;
+class LineEditor{
+  constructor(modeName){ this.mode=modeName; this.text=''; this.pos=0; this.histIdx=null; this.draft=''; }
+  reset(){ this.text=''; this.pos=0; this.histIdx=null; this.draft=''; }
+  get value(){ return this.text; }
+  insert(ch){ this.text=this.text.slice(0,this.pos)+ch+this.text.slice(this.pos); this.pos++; }
+  backspace(){ if(this.pos>0){ this.text=this.text.slice(0,this.pos-1)+this.text.slice(this.pos); this.pos--; } }
+  del(){ if(this.pos<this.text.length){ this.text=this.text.slice(0,this.pos)+this.text.slice(this.pos+1); } }
+  left(){ if(this.pos>0) this.pos--; }
+  right(){ if(this.pos<this.text.length) this.pos++; }
+  home(){ this.pos=0; }
+  end(){ this.pos=this.text.length; }
+  killToEnd(){ this.text=this.text.slice(0,this.pos); }        // Ctrl+K
+  killToStart(){ this.text=this.text.slice(this.pos); this.pos=0; } // Ctrl+U
+  killWord(){ // Ctrl+W：删除光标前一个词
+    const before=this.text.slice(0,this.pos).replace(/\S*\s*$/,'');
+    this.text=before+this.text.slice(this.pos); this.pos=before.length;
+  }
+  /* 上/下翻阅历史 */
+  prev(){
+    const h=HISTORY[this.mode]||[];
+    if(!h.length) return;
+    if(this.histIdx===null){ this.draft=this.text; this.histIdx=h.length-1; }
+    else if(this.histIdx>0){ this.histIdx--; }
+    this.text=h[this.histIdx]||''; this.pos=this.text.length;
+  }
+  next(){
+    const h=HISTORY[this.mode]||[];
+    if(this.histIdx===null) return;
+    if(this.histIdx<h.length-1){ this.histIdx++; this.text=h[this.histIdx]; }
+    else { this.histIdx=null; this.text=this.draft; }
+    this.pos=this.text.length;
+  }
+  commit(){ // 回车：写入历史
+    const t=this.text;
+    if(t.trim()!==''){ const h=HISTORY[this.mode]||(HISTORY[this.mode]=[]); if(h[h.length-1]!==t){ h.push(t); if(h.length>HIST_MAX) h.shift(); } }
+    this.reset();
+    return t;
+  }
+}
+
+function showPrompt(text){ $prompt.textContent=text||''; $typed.textContent=''; $typed.innerHTML=''; }
+function setInput(t){ mode=t; echo=(t!=='password'); }
+/* 通用按键处理：对给定 LineEditor 应用一次按键；返回 'submit' | 'update' | null */
+function applyKey(ed, e){
+  const k=e.key;
+  if(k==='Enter') return 'submit';
+  if(k==='Backspace'){ ed.backspace(); return 'update'; }
+  if(k==='Delete'){ ed.del(); return 'update'; }
+  if(k==='ArrowLeft'){ ed.left(); return 'update'; }
+  if(k==='ArrowRight'){ ed.right(); return 'update'; }
+  if(k==='ArrowUp'){ ed.prev(); return 'update'; }
+  if(k==='ArrowDown'){ ed.next(); return 'update'; }
+  if(k==='Home'){ ed.home(); return 'update'; }
+  if(k==='End'){ ed.end(); return 'update'; }
+  if(e.ctrlKey && (k==='a'||k==='A')){ ed.home(); return 'update'; }
+  if(e.ctrlKey && (k==='e'||k==='E')){ ed.end(); return 'update'; }
+  if(e.ctrlKey && (k==='u'||k==='U')){ ed.killToStart(); return 'update'; }
+  if(e.ctrlKey && (k==='k'||k==='K')){ ed.killToEnd(); return 'update'; }
+  if(e.ctrlKey && (k==='w'||k==='W')){ ed.killWord(); return 'update'; }
+  if(k.length===1 && !e.ctrlKey && !e.metaKey && !e.altKey){ ed.insert(k); return 'update'; }
+  return null;
+}
+/* 渲染主输入行（带光标块） */
+function renderMainInput(ed, mask){
+  const t=ed.text, p=ed.pos;
+  const s = mask ? '*'.repeat(t.length) : t;
+  $typed.textContent='';
+  $typed.appendChild(document.createTextNode(s.slice(0,p)));
+  const cur=document.createElement('span'); cur.textContent='█'; cur.style.animation='blink 1s steps(1) infinite';
+  $typed.appendChild(cur);
+  $typed.appendChild(document.createTextNode(s.slice(p)));
+  scrollBottom();
+}
+
+/* 渲染一行的智能分发 */
+async function renderLine(t){  if(t==='__CLEAR__'){ clearScreen(); return; }
+  // 打字机：以 "阿阮：" 开头的消息逐字
+  if(/^阿阮：/.test(t)){ await printTyped(t,rand(50,80),'online'); await sleep(1200); return; }
+  if(t==='● 阿阮 is typing...'){ const d=print(t,'online typing-dot'); await sleep(rand(1500,2500)); d.remove(); return; }
+  if(t.indexOf('[FILE] untitled.wav')===0){ const d=document.createElement('div'); d.className='filecard'; d.textContent=t; $term.appendChild(d); scrollBottom(); await sleep(600); return; }
+  print(t, clsFor(t));
+}
+function clsFor(t){
+  if(/^\[SYSTEM\]/.test(t)) return 'sys';
+  if(/^\[!\]/.test(t)) return 'flash-red';
+  if(/^█▓▒░|^[║╔╚]/.test(t)) return 'blue';
+  if(t==='● 阿阮 [online]') return 'online';
+  if(t==='○ 阿阮 [offline]') return 'offline';
+  if(/Connection reset|\[DISCONNECTED\]/.test(t)) return 'red';
+  return '';
+}
+
+/* 处理一次后端响应 */
+/* 主输入行编辑器（历史按 mode 分别记录）。提前声明，供 handle 渲染光标使用。 */
+const MAINED = new LineEditor('line');
+async function handle(resp){
+  if(!resp) return;
+  if(resp.error){
+    print(resp.error,'red');
+    if(resp.lines) for(const l of resp.lines) print(l,'red');
+    if(resp.expired){ print('[SYSTEM] 请刷新页面（Ctrl+Shift+R）重新开始本幕。','red'); waiting=true; }
+    return;
+  }
+  if(resp.clear){ clearScreen(); }
+  const lines=resp.lines||[];
+  // 启动阶段（boot→login）逐行显示，每行随机 300-500ms，还原老式启动节奏
+  const isBoot = (resp.phase==='login' && lines.length>3);
+  for(const t of lines){
+    await renderLine(String(t));
+    await sleep(isBoot ? rand(300,500) : (resp.delay ? rand(280,520) : 0));
+  }
+  // 进入登录阶段：解除开机锁，允许主输入分发器工作
+  if(resp.phase==='login' && resp.input==='line'){ window.__booting=false; }
+  if(resp.prompt!==undefined) showPrompt(resp.prompt);
+  if(resp.input){ const prev=mode; setInput(resp.input); if(prev!==mode) MAINED.reset(); 
+    if(resp.input!=='none' && resp.input!=='chat'){ window.__activeEd=MAINED; renderMainInput(MAINED, resp.input==='password'); focusBridge(); } }
+  // 只要后端给了输入方式（line/password/remote）就显示输入行；chat/none 才隐藏
+  if(resp.input && resp.input!=='none'){ $line.style.display='flex'; }
+  else if(resp.input==='none'){ $line.style.display='none'; }
+  // 特殊流转
+  if(resp.special==='chat'){ waiting=false; await enterChat(); return; }
+  if(resp.special==='chatseq'){ await playChatSeq(resp.seq||[]); return; }
+  if(resp.special==='inject'){ $crt.classList.add('alert'); await sleep(1000); $crt.classList.remove('alert'); $crt.classList.add('remote'); await sleep(600); $line.style.display='flex'; }
+  if(resp.special==='branch'){ waiting=false; await playBranch(resp.branch, resp.echo); return; }
+  if(resp.special==='end'){ await finish(); return; }
+  if(resp.special==='endscreen'){ $line.style.display='flex'; setInput('line'); showPrompt('Save state to local? [Y/N] '); }
+  if(resp.special==='done'){ $line.style.display='none'; setInput('none'); }   // 存档后彻底结束，收起输入行
+  if(resp.special==='continue'){ $line.style.display='none'; setInput('none'); showContinue(resp.next); }
+  waiting=false;
+}
+
+/* ---------- 按键捕获（主输入行：line/password/remote 共用 LineEditor） ---------- */
+window.addEventListener('keydown', async (e)=>{
+  if(waiting) return;
+  if(window.__booting) return;   // 开机/前情提要阶段：主分发器让行
+  if(mode==='chat' || mode==='none') return;   // 聊天/结束阶段：不由主分发器处理
+  MAINED.mode = (mode==='remote') ? 'remote' : 'line';   // password 共享 line 历史
+  const act = applyKey(MAINED, e);
+  if(act===null) return;                       // 未识别的键：忽略
+  e.preventDefault();
+  if(act==='update'){ renderMainInput(MAINED, mode==='password'); return; }
+  // —— 回车提交 ——
+  const v=MAINED.commit();
+  renderMainInput(MAINED, false);
+  waiting=true;
+  if(mode==='line'||mode==='remote') print($prompt.textContent+v, mode==='remote'?'blue':'');
+  if(mode==='password') print($prompt.textContent+'********');
+  if(mode==='remote' && /^(exit|quit)$/.test(v.trim())){
+    const resp=await api('disconnect',''); await handle(resp); return;
+  }
+  const resp=await api(mode==='remote'?'cmd':'submit', v);
+  await handle(resp);
+},true);
+
+/* =========================================================================
+   移动端支持
+   手机虚拟键盘只在真实 <input> 聚焦时弹出，因此用 #mobinput 作“输入桥”：
+   · 触摸设备自动加上 body.touch，显示底部辅助按键栏
+   · 点击终端/输入区 → 聚焦 #mobinput → 弹出键盘
+   · 监听 #mobinput 的 keydown / input，把字符与编辑键转给当前 LineEditor
+   · 辅助按键栏提供 ←/→/↑/↓/Tab/Enter 等触屏按键
+   ========================================================================= */
+const IS_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+if(IS_TOUCH) document.body.classList.add('touch');
+const $mob = document.getElementById('mobinput');
+/* 记录“当前活跃编辑器”，供输入桥使用 */
+window.__activeEd = MAINED;
+
+/* 键盘避让：把 #crt 的高度压到当前“可视高度”，输入区自然贴在键盘上方。
+   同时兼容 visualViewport 与 window.resize 两套信号（内嵌浏览器可能只有一个准）。 */
+(function trackKeyboard(){
+  const rootEl=document.documentElement, bodyEl=document.body;
+  const baseInner=window.innerHeight;   // 初始窗口高（无键盘时）
+  const apply=()=>{
+    const vv=window.visualViewport;
+    const visH = vv ? vv.height : window.innerHeight;
+    rootEl.style.setProperty('--vvh', Math.round(visH)+'px');
+    // 键盘弹出判定：可视高度明显小于初始高度
+    const shrunk = (baseInner - visH) > 80 || (vv && vv.height < window.innerHeight - 80);
+    bodyEl.classList.toggle('kb-open', !!shrunk);
+    scrollBottom();
+  };  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', apply);
+    window.visualViewport.addEventListener('scroll', apply);
+  }
+  window.addEventListener('resize', apply);
+  window.addEventListener('orientationchange', ()=>setTimeout(apply,300));
+  // 聚焦输入桥时也重算（部分浏览器只在聚焦后更新可视区）
+  document.addEventListener('focusin', ()=>setTimeout(apply,250));
+  apply();
+  // 轮询兜底：iOS/内嵌浏览器对 visualViewport 更新有延迟，聚焦期间每 300ms 校准一次
+  setInterval(apply, 300);
+})();
+
+function focusBridge(){ if(IS_TOUCH && $mob){ $mob.value=''; try{ $mob.focus(); }catch(e){} } }
+/* 点击终端任意处：聚焦输入桥，唤起虚拟键盘 */
+document.addEventListener('touchstart', (e)=>{
+  if(e.target.closest('#keybar')) return;
+  if(mode==='none' || window.__booting) return;
+  focusBridge();
+}, {passive:true});
+$term.addEventListener('click', ()=>{ if(mode!=='none' && !window.__booting) focusBridge(); });
+
+/* 输入桥的按键 → 交给活跃编辑器（物理键盘在触屏设备上也走这里） */
+if($mob){
+  $mob.addEventListener('keydown',(e)=>{ /* 交给全局 keydown 处理，这里仅阻止默认滚动 */ });
+  $mob.addEventListener('input',(e)=>{
+    const ed=window.__activeEd; if(!ed) return;
+    const v=$mob.value; $mob.value='';
+    if(!v) return;
+    for(const ch of v) ed.insert(ch);
+    if(ed===MAINED){ MAINED.mode=(mode==='remote')?'remote':'line'; renderMainInput(MAINED, mode==='password'); }
+    else if(mode==='chat' && window.__drawChat) window.__drawChat();
+  });
+}
+
+/* ---------- 底部辅助按键栏（触屏） ---------- */
+(function buildKeybar(){
+  const bar=document.getElementById('keybar'); if(!bar) return;
+  const mk=(label,act,wide)=>{ const b=document.createElement('button'); b.textContent=label; if(wide) b.className='wide';
+    b.addEventListener('click',(ev)=>{ ev.preventDefault(); ev.stopPropagation(); act(); focusBridge(); }); bar.appendChild(b); };
+  const ed=()=>window.__activeEd||MAINED;
+  const redraw=()=>{
+    if(ed()===MAINED) renderMainInput(MAINED, mode==='password');
+    else if(mode==='chat' && window.__drawChat) window.__drawChat();
+  };
+  mk('←', ()=>{ ed().left(); redraw(); });
+  mk('→', ()=>{ ed().right(); redraw(); });
+  mk('↑', ()=>{ ed().mode=(mode==='remote')?'remote':(mode==='chat'?'chat':'line'); ed().prev(); redraw(); });
+  mk('↓', ()=>{ ed().next(); redraw(); });
+  mk('␣', ()=>{ ed().insert(' '); redraw(); }, true);
+  mk('⌫', ()=>{ ed().backspace(); redraw(); });
+  mk('⏎', ()=>{ dispatchEnter(); }, true);
+  mk('/tools', ()=>{ for(const c of './tools/chat_client.exe') ed().insert(c); redraw(); }, true);
+})();
+/* 触屏“回车”：模拟一次 Enter 提交（复用全局提交逻辑） */
+function dispatchEnter(){
+  window.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+}
+
+/* ---------- 输入区收纳把手：点击切换 / 上下滑动切换 ----------
+   收起后终端全屏可滚动，方便查看历史输出；展开后恢复输入。 */
+(function buildHandle(){
+  const h=document.getElementById('handle'); if(!h) return;
+  const setHidden=(v)=>{ document.body.classList.toggle('typing-hidden', v); syncBottomPad(); scrollBottom(); };
+  h.addEventListener('click',(e)=>{ e.stopPropagation();
+    setHidden(!document.body.classList.contains('typing-hidden')); });
+  // 触摸滑动：下滑收起、上滑展开
+  let y0=null;
+  h.addEventListener('touchstart',(e)=>{ y0=e.touches[0].clientY; },{passive:true});
+  h.addEventListener('touchend',(e)=>{ if(y0===null) return;
+    const dy=(e.changedTouches[0].clientY - y0);
+    if(dy>25) setHidden(true); else if(dy<-25) setHidden(false);
+    y0=null; },{passive:true});
+  // 双击终端顶部区域也可展开输入（便于误收起后恢复）
+  $term.addEventListener('dblclick',()=>setHidden(false));
+})();
+
+/* ---------- 聊天（双栏 UI，输入仍走 /api/game） ---------- */
+let chatBox=null, chatLogEl=null, chatRuanEl=null;
+async function enterChat(){
+  $line.style.display='none';
+  const wrap=document.createElement('div'); wrap.className='chat-wrap';
+  wrap.innerHTML=`
+    <div class="chat-side">
+      <div class="me">seasons（我）</div>
+      <div class="buddy offline">○ 老周 [offline]</div>
+      <div class="buddy offline">○ 陈默 [offline]</div>
+      <div class="buddy offline" id="bd-ruan">○ 阿阮 [offline]</div>
+      <div class="buddy offline">○ 小晏 [offline]</div>
+    </div>
+    <div class="chat-main"><div id="chatlog"></div></div>`;
+  $term.appendChild(wrap); scrollBottom();
+  chatLogEl=wrap.querySelector('#chatlog');
+  chatRuanEl=wrap.querySelector('#bd-ruan');
+  // 从后端拉取聊天序列（带延时标记）
+  const resp=await api('submit','');
+  if(resp&&resp.special==='chatseq'){ await playChatSeq(resp.seq||[]); }
+}
+/* 按后端 seq 渲染聊天：line/wait/online/typing/msg/file/ready */
+async function playChatSeq(seq){
+  for(const step of seq){
+    const t=step.t;
+    if(t==='line'){ const d=chatPrint(step.v, clsFor(step.v)); await sleep(200); }
+    else if(t==='wait'){ await sleep(rand(step.ms[0],step.ms[1])); }
+    else if(t==='online'){ chatRuanEl.className='buddy online'; chatRuanEl.innerHTML='● 阿阮 [online]'; }
+    else if(t==='typing'){ const d=chatPrint('● 阿阮 is typing...','online'); d.classList.add('typing-dot'); await sleep(1000); d.remove(); }
+    else if(t==='msg'){ const d=chatPrint('阿阮：','online'); for(const ch of step.v){ d.textContent='阿阮：'+ (d.textContent.slice(3)+ch); await sleep(rand(50,80)); } }
+    else if(t==='file'){ const d=document.createElement('div'); d.className='filecard'; d.textContent='[FILE] untitled.wav — 2.3MB | Created: 2019-03-14 16:23:07'; chatLogEl.appendChild(d); scrollBottom(); await sleep(500); }
+    else if(t==='ready'){ renderChatInputBar(); setInput('chat'); waiting=false; }
+  }
+}
+function chatPrint(text,cls){ const d=document.createElement('div'); d.className='line'+(cls?' '+cls:''); d.textContent=text; chatLogEl.appendChild(d); scrollBottom(); return d; }
+function renderChatInputBar(){
+  const bar=document.createElement('div'); bar.className='chat-inputbar';
+  bar.innerHTML=`<span class="opts">[Y] 接收  [N] 拒绝</span><span id="chatcur" class="cur">&#9608;</span>`;
+  chatBox=bar; $term.appendChild(bar); scrollBottom();
+  const ed=new LineEditor('chat');           // 聊天也支持历史/光标编辑
+  const cur=bar.querySelector('#chatcur');
+  const draw=()=>{ const t=ed.text, p=ed.pos; cur.textContent = t.slice(0,p)+'█'+t.slice(p); scrollBottom(); };
+  window.__activeEd=ed; window.__drawChat=draw;      // 供移动端输入桥使用
+  draw();
+  window.addEventListener('keydown', async function h(e){
+    if(mode!=='chat'){ window.removeEventListener('keydown',h,true); return; }
+    e.stopPropagation();
+    if(waiting) return;
+    const a=applyKey(ed, e);
+    if(a===null) return;
+    e.preventDefault();
+    if(a==='update'){ draw(); return; }
+    const v=ed.commit(); draw(); waiting=true;
+    const resp=await api('submit', v);
+    await handle(resp); waiting=false;
+    if(mode!=='chat'){ bar.remove(); window.removeEventListener('keydown',h,true);
+      window.__activeEd=MAINED; window.__drawChat=null; }
+  },true);
+}
+
+/* ---------- 普通分支剧情 ---------- */
+async function playBranch(branch, echo){
+  $line.style.display='none';
+  if(echo) chatPrint(echo,'white');   // 玩家发言回显
+  if(branch==='recv'){
+    const p=chatPrint('Downloading untitled.wav... 0%','sys');
+    for(const pct of [13,29,47,62,78,91,100]){ await sleep(rand(250,500)); p.textContent='Downloading untitled.wav... '+pct+'%'; }
+    chatPrint('Saved to inbox/untitled.wav','sys'); await sleep(600);
+  } else if(branch==='refuse'){
+    await sleep(1500);
+    const t=chatPrint('● 阿阮 is typing...','online typing-dot'); await sleep(2000); t.remove();
+    const d=chatPrint('阿阮：','online');
+    for(const ch of '你不收？那你自己来拿。老地方。今晚。'){ d.textContent='阿阮：'+(d.textContent.slice(3)+ch); await sleep(rand(50,80)); }
+    await sleep(1200);
+    chatRuanEl.className='buddy offline'; chatRuanEl.innerHTML='○ 阿阮 [offline]';
+  } else if(branch==='text'){
+    await sleep(2000);
+    const t=chatPrint('● 阿阮 is typing...','online typing-dot'); await sleep(2000); t.remove();
+    const d=chatPrint('阿阮：','online');
+    for(const ch of '你打的字我收得到。但我不是她。我是她让我找你的人。'){ d.textContent='阿阮：'+(d.textContent.slice(3)+ch); await sleep(rand(50,80)); }
+  }
+  // 移除聊天输入条，进入结尾
+  if(chatBox){ chatBox.remove(); chatBox=null; }
+  await finish();
+}
+
+/* 结尾后的“继续”按钮：跳转到独立页面（Act II 预告页） */
+function showContinue(next){
+  print('');
+  print('──────────────────────────────','dim');
+  print('seasons 关掉了灰机。','white');
+  print('今晚太晚了，明天还有课。先睡觉，明天再整。','dim');
+  print('');
+  const btn=document.createElement('button');
+  btn.textContent='[ 继续 ]';
+  btn.style.cssText='background:transparent;color:var(--green);border:1px solid var(--green);padding:10px 28px;font-family:inherit;font-size:15px;cursor:pointer;letter-spacing:2px;margin-top:8px';
+  btn.onclick=()=>{ location.href=(next||'/act2.html'); };
+  $term.appendChild(btn); scrollBottom();
+  const hint=document.createElement('div');
+  hint.className='line dim';
+  hint.textContent='（点击继续，进入 Act II 预告页）';
+  $term.appendChild(hint); scrollBottom();
+}
+
+/* ---------- 结尾（所有分支统一） ---------- */let finishing=false;
+async function finish(){
+  if(finishing) return;             // 一次性守卫：防止重复请求导致剧情重复播放
+  finishing=true;
+  const r=await api('submit','');
+  $crt.classList.remove('remote');
+  await handle(r);
+}
+
+/* 偶发故障闪烁（全局，模拟老式信号不稳） */
+(function glitchLoop(){
+  const crt=document.getElementById('crt');
+  const tick=()=>{
+    crt.classList.add('glitch');
+    setTimeout(()=>crt.classList.remove('glitch'), rand(120,320));
+    setTimeout(tick, rand(4000,11000));
+  };
+  setTimeout(tick, rand(2500,6000));
+})();
+/* ---------- 前情提要：打开备忘录.txt ---------- */
+function showPrologue(){
+  window.__booting=true;   // 前情提要/开机阶段：主输入分发器让行
+  const pro=document.createElement('div');
+  pro.id='prologue';
+  pro.style.cssText='position:absolute;inset:0;z-index:60;background:#0a0a0a;color:#00ff41;padding:5vh 7vw;overflow-y:auto;line-height:1.9;font-size:17px;text-shadow:0 0 3px rgba(0,255,65,.5)';
+  document.getElementById('crt').appendChild(pro);
+  // 备忘录正文（含账号/密码线索）
+  const memo=[
+    '《备忘录.txt》',
+    '',
+    '2024.03.14  01:47',
+    '',
+    '灰机修好了。Kindle 壳，单色屏，跑 greyOS。',
+    '这个号还是当年注册的：「seasons」。',
+    '一整年四季，她说这个名字很好记。',
+    '',
+    '今天是阿阮离开的第 5 年整。',
+    '五年前的三月，她再没回过一条消息。',
+    '',
+    '开机的时候试了一下——还是老样子。',
+    '灰色屏幕亮起来，问我这些年过得怎么样。',
+    '我没回答。',
+    '',
+    '上次关机前，她发过一句话：',
+    '“万物皆会轮回，但春天每次都不一样。”',
+    '',
+    '……那年三月，我们约好在春天见面。',
+    '她失约了。我却一直没舍得改。',
+    '',
+    '五年了。今晚 01:47，我再开一次机。',
+    '总该有点消息了吧。',
+  ];
+  (async function(){
+    let acc='';
+    for(const line of memo){
+      const d=document.createElement('div'); d.style.whiteSpace='pre'; pro.appendChild(d);
+      let cur='';
+      for(const ch of line){ cur+=ch; d.textContent=cur; await sleep(26); } // 逐字，26ms/字
+      await sleep(140); // 行间停顿
+    }
+    const tip=document.createElement('div');
+    tip.style.cssText='margin-top:4vh;color:#6b6b6b';
+    tip.textContent='—— 记录结束 ——';
+    pro.appendChild(tip);
+    const btn=document.createElement('button');
+    btn.textContent='[ 打开设备 ]';
+    btn.style.cssText='background:transparent;color:#00ff41;border:1px solid #00ff41;padding:12px 34px;font-family:inherit;font-size:16px;cursor:pointer;letter-spacing:2px;margin-top:20px';
+    pro.appendChild(btn);
+    // 统一入口 + 一次性守卫：按钮点击 / 任意键 只会启动一次，避免开机序列重复加载
+    let launched=false;
+    const launch=()=>{
+      if(launched) return;
+      launched=true;
+      window.removeEventListener('keydown',keyStart,true);
+      pro.remove();
+      bootGame();
+    };
+    const keyStart=(e)=>{ e.preventDefault(); launch(); };
+    btn.onclick=(e)=>{ e.preventDefault(); e.stopPropagation(); launch(); };
+    // 用捕获阶段，并稍作延迟再挂载，避免“点击按钮”时的同一次事件也命中按键监听
+    setTimeout(()=>window.addEventListener('keydown',keyStart,true), 300);
+  })();
+}
+/* ---------- 主流程 ---------- */
+async function bootGame(){
+  if(bootGame._ran) return;          // 幂等守卫：确保开机流程只跑一次
+  bootGame._ran=true;
+  const r=await api('new'); TOKEN=r.token;
+  print('Press [Fn] + [R] + [Power] to boot','dim');
+  await new Promise(res=>{ const h=(e)=>{ window.removeEventListener('keydown',h,true); res(); }; setTimeout(()=>window.addEventListener('keydown',h,true), 400); });
+  clearScreen();
+  const resp=await api('start'); await handle(resp);
+}
+showPrologue();
+</script>
+</body>
+</html>

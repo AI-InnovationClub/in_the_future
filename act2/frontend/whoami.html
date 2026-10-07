@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>whoami</title>
+<style>
+:root{ --green:#00ff41; --dim:#6b6b6b; --red:#ff5c5c; --bg:#050505; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:#d8e8dc;overflow:hidden;
+  font-family:"TermMono","Sarasa Mono SC","Noto Sans Mono CJK SC","MS Gothic",Menlo,Consolas,monospace}
+@font-face{ font-family:'TermMono'; src:url('fonts/noto-mono.ttf') format('truetype'); font-display:swap; unicode-range:U+0000-2FFF,U+3000-30FF,U+FF00-FFEF; }
+@font-face{ font-family:'TermMono'; src:url('fonts/noto-sc.ttf') format('truetype'); font-display:swap; unicode-range:U+4E00-9FFF,U+3400-4DBF; }
+#crt{position:relative;height:100%;display:flex;flex-direction:column;overflow:hidden;
+  text-shadow:0 0 4px rgba(0,255,65,.25)}
+#crt::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:9;
+  background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0 1px,transparent 1px 3px)}
+#crt::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:10;
+  background:radial-gradient(ellipse at center,transparent 50%,rgba(0,0,0,.7) 100%)}
+#head{flex:none;padding:12px 18px;border-bottom:1px solid #16351f;color:#7ee2a1;font-size:12px;
+  display:flex;align-items:center;gap:10px;position:relative;z-index:2}
+#head .dot{width:7px;height:7px;border-radius:50%;background:#2fae63;box-shadow:0 0 8px #2fae63}
+#head .r{margin-left:auto;color:#3f6b50}
+#body{flex:1;overflow-y:auto;padding:20px 8vw;position:relative;z-index:2;max-width:860px;margin:0 auto;width:100%}
+.msg{margin:0 0 16px;padding-left:14px;border-left:2px solid #1e5a2e;opacity:0;transform:translateY(6px);
+  transition:opacity .45s, transform .45s;white-space:pre-wrap;line-height:1.9}
+.msg.on{opacity:1;transform:none}
+.msg.me{border-left-color:#2a4b6b;color:#9fc4e8}
+.msg.warn{border-left-color:#6b5a1e;color:#ffd24a}
+.msg.key{border-left-color:#a33;color:#ff8a8a;font-weight:bold;letter-spacing:1px}
+.msg.sys{color:#4d6a58;font-size:12.5px;border-left-color:#1b3223}
+.opts{display:flex;flex-direction:column;gap:8px;margin:6px 0 18px;opacity:0;transition:opacity .4s}
+.opts.on{opacity:1}
+.opt{background:#0f1712;border:1px solid #1e5a2e;color:#b7f5cc;font-family:inherit;font-size:13.5px;
+  text-align:left;padding:10px 14px;border-radius:4px;cursor:pointer;transition:background .15s,transform .1s}
+.opt:hover{background:#16241b}
+.opt:active{transform:scale(.985)}
+.opt.ghost{border-color:#2a3a30;color:#7a8a80}
+.boardbox{position:relative;z-index:2;border:1px solid #2a4b6b;border-radius:6px;padding:14px;
+  background:rgba(40,80,120,.06);margin:10px 0 18px;display:none}
+.boardbox.on{display:block}
+.boardbox h3{margin:0 0 8px;font-size:12.5px;color:#9fc4e8;font-weight:normal}
+#btitle{width:100%;background:#0b1017;border:1px solid #24384d;color:#cfe6ff;font-family:inherit;
+  font-size:13px;padding:9px 10px;border-radius:3px;outline:none;margin-bottom:8px}
+#btext{width:100%;min-height:66px;background:#0b1017;border:1px solid #24384d;color:#cfe6ff;
+  font-family:inherit;font-size:13px;padding:9px 10px;border-radius:3px;outline:none;resize:vertical}
+#bsend{margin-top:8px;background:#12304a;border:1px solid #2a5f8f;color:#cfe6ff;font-family:inherit;
+  font-size:13px;padding:8px 16px;border-radius:3px;cursor:pointer}
+#bsend:hover{background:#173d5e}
+#boardOut{margin-top:12px;font-size:13px;color:#9fc4e8;word-break:break-all}
+#boardOut .raw{background:#0b1017;border-left:2px solid #2a5f8f;padding:8px 10px;margin-top:6px;
+  white-space:pre-wrap;color:#cfe6ff}
+#back{position:fixed;left:16px;bottom:14px;z-index:20;color:#4d6a58;font-size:12px;cursor:pointer}
+#back:hover{color:#7ee2a1}
+</style>
+</head>
+<body>
+<div id="crt">
+  <div id="head"><span class="dot"></span><span>aware · 未命名进程</span>
+    <span class="r" id="cwd">pid 0 · 已封存 5 年</span></div>
+  <div id="body"></div>
+  <div id="back">← 返回论坛</div>
+</div>
+<script>
+'use strict';
+const $=s=>document.querySelector(s);
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const body=$('#body');
+let curNode='start';
+let boardOpen=false;
+
+function add(text, cls){
+  const d=document.createElement('div');
+  d.className='msg '+(cls||''); d.textContent=text;
+  body.appendChild(d); body.scrollTop=body.scrollHeight;
+  requestAnimationFrame(()=>d.classList.add('on'));
+  return d;
+}
+async function typed(text, cls, per){
+  const d=add('', cls);
+  for(const ch of text){ d.textContent+=ch; body.scrollTop=body.scrollHeight; await sleep(per||22); }
+  return d;
+}
+let AWTOKEN='';
+function post(action, extra){
+  return fetch('/api/aware',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(Object.assign({action, token:AWTOKEN},extra||{}))})
+    .then(r=>r.json()).catch(()=>({}));
+}
+
+async function goto(node){
+  curNode=node;
+  const r=await post('say',{node});
+  for(const line of (r.say||[])){ await typed(line, '', 20); await sleep(240); }
+  if(r.board && !boardOpen){ boardOpen=true; renderBoard(); }
+  renderOptions(r.options||[], r.end);
+}
+async function renderOptions(options, end){
+  document.querySelectorAll('.opts').forEach(e=>e.remove());   // 先清掉旧选项，避免重复
+  if(!options.length){
+    await sleep(400);
+    add('（这一层正在重新锁上……）','sys');
+    return;
+  }
+  const box=document.createElement('div'); box.className='opts';
+  options.forEach(o=>{
+    const b=document.createElement('button'); b.className='opt'+(/关掉|不想听|想想要/.test(o.text)?' ghost':'');
+    b.textContent='> '+o.text;
+    b.onclick=async ()=>{
+      box.remove();
+      await typed(o.text,'me',16);
+      await sleep(200);
+      goto(o.next || o.id);        // 用节点名跳转
+    };
+    box.appendChild(b);
+  });
+  body.appendChild(box); body.scrollTop=body.scrollHeight;
+  requestAnimationFrame(()=>box.classList.add('on'));
+}
+
+/* 留言板 */
+function renderBoard(){
+  const b=document.createElement('div'); b.className='boardbox on';
+  b.innerHTML=`
+    <h3>📌 留言板 v0.1</h3>
+    <input id="btitle" placeholder="标题（可选）" />
+    <textarea id="btext" placeholder="留言内容……"></textarea>
+    <button id="bsend">[ 提交留言 ]</button>
+    <div id="boardOut"></div>`;
+  body.appendChild(b); body.scrollTop=body.scrollHeight;
+  $('#bsend').onclick=submitMsg;
+  $('#btext').addEventListener('keydown',e=>{
+    if(e.key==='Enter' && (e.ctrlKey||e.metaKey)) submitMsg();
+  });
+}
+async function submitMsg(){
+  const t=$('#btext').value;
+  if(!t.trim()) return;
+  const r=await post('board',{text:t});
+  const out=$('#boardOut');
+  out.innerHTML='';
+  const a=document.createElement('div'); a.textContent='> 提交成功。板子的回显：'; out.appendChild(a);
+  const raw=document.createElement('div'); raw.className='raw'; raw.textContent=r.echoed; out.appendChild(raw);
+  $('#btext').value='';
+
+  // 后续反馈：全部由后端返回的文本驱动
+  const seq = r.seq || [];
+  for(const item of seq){
+    if(item.t==='warn'){
+      await sleep(700);
+      const w=document.createElement('div'); w.className='msg warn on'; w.textContent=item.v;
+      body.appendChild(w); body.scrollTop=body.scrollHeight;
+    } else if(item.t==='key'){
+      await sleep(900);
+      const m=document.createElement('div'); m.className='msg key on'; m.textContent=item.v;
+      body.appendChild(m); body.scrollTop=body.scrollHeight;
+    } else if(item.t==='say'){
+      await sleep(600);
+      await typed(item.v,'sys',20);
+    }
+  }
+}
+
+$('#back').onclick=()=>location.href='/act2.html';
+/* 开场 */
+(async function boot(){
+  const b=await post('begin');
+  if(!b || !b.token){
+    add('aware —— 无响应','sys');
+    add('（会话无法建立，请刷新重试。）','sys');
+    return;
+  }
+  AWTOKEN=b.token;
+  add('aware —— 未命名进程','sys');
+  add('（本页面为独立进程，关闭后需要重新输入 whoami）','sys');
+  add('');
+  goto('start');
+})();
+</script>
+</body>
+</html>
