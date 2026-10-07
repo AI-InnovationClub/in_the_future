@@ -1,0 +1,50 @@
+# ============================================================================
+# 《in the future》 —— 全幕编排（Act I + Act II）
+# ----------------------------------------------------------------------------
+# 一道题一个容器，全部服务定义在此统一管理：
+#   - act1: 沙箱环境 + Node 后端（含"小阮旧服务器"），详见 act1/docker/Dockerfile；
+#   - act2: greyBook BBS（Node 零依赖后端 + 静态前端），详见 act2/docker/Dockerfile；
+#   - 无 docker.sock 挂载、无特权容器；flag 由 GZCTF_FLAG 环境变量注入；
+#   - 单人局：平台按局创建/销毁容器，会话与状态随容器重置。
+#
+# 用法（项目根目录下）：
+#   docker compose up --build act1    # 只起第一幕   → http://localhost:3000/
+#   docker compose up --build act2    # 只起第二幕   → http://localhost:3001/gate.html
+#   docker compose up --build         # 全部一起起（端口错开，互不冲突）
+# ============================================================================
+services:
+  act1:
+    build:
+      context: ./act1
+      dockerfile: docker/Dockerfile
+    image: ctf/web/in_the_future/act1:latest
+    container_name: itf-act1
+    ports:
+      - "3000:3000"
+    environment:
+      - GZCTF_FLAG=aicx{testflag}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  act2:
+    build:
+      context: ./act2
+      dockerfile: docker/Dockerfile
+    image: ctf/web/in_the_future/act2:latest
+    container_name: itf-act2
+    ports:
+      - "3001:3000"
+    environment:
+      - GZCTF_FLAG=aicx{testflag}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

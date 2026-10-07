@@ -1,0 +1,12 @@
+# 构建上下文瘦身：无关文件不进镜像（也避免泄露开发文件）
+.git
+.gitignore
+README.md
+docker-compose.yml
+docker
+*.md
+node_modules
+backend/node_modules
+data
+start.bat
+start.sh
