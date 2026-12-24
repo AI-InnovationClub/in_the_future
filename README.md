@@ -1,5 +1,9 @@
 # 《in future》· CTF Web 叙事游戏
 
+<p align="center">
+  <img src="assets/in-the-future-logo.svg" alt="in the future — CTF Web narrative" width="760">
+</p>
+
 > 深夜 01:47，seasons 打开改装随身电脑「灰机」（greyOS），在老式聊天软件
 > CHAT-LEGACY v2.4 上，看到五年前失踪的青梅竹马「阿阮」突然上线……
 
@@ -131,25 +135,19 @@ cd act2 && ./start.sh
 `.gitlab-ci.yml` 和 `.github/workflows/build.yml` 都会扫描所有 `act*/docker/Dockerfile`，
 为每个 act 构建一个镜像并推送：
 
-| 源文件 | 产出镜像 |
-|---|---|
-| `act1/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:act1-latest` |
-| `act2/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:act2-latest` |
-| `actN/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:actN-latest` |
+| 源文件 | GitLab CI | GitHub Actions |
+|---|---|---|
+| `act1/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:act1-latest` | `ghcr.io/ai-innovationclub/in_the_future:act1-latest` |
+| `act2/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:act2-latest` | `ghcr.io/ai-innovationclub/in_the_future:act2-latest` |
+| `actN/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:actN-latest` | `ghcr.io/ai-innovationclub/in_the_future:actN-latest` |
 
 - 构建上下文为 `actN/` 目录本身（Dockerfile 中 `COPY ruan-server/ backend/ frontend/` 均相对该目录）。
 - 仅在 `main` 分支触发。
 - 因私有 registry 不支持 buildx 的 attestation/provenance manifest，构建时显式
   `--provenance=false --sbom=false`，否则 push 会报 `blob unknown to registry`。
 
-**GitHub Actions 配置**：在仓库的 **Settings → Secrets and variables → Actions** 中添加：
-
-| 类型 | 名称 | 值 |
-|---|---|---|
-| Variable | `CI_REGISTRY` | 镜像仓库地址，如 `repo.elsworld.cn:8443` |
-| Variable | `CI_REGISTRY_IMAGE` | 完整镜像路径（不含 tag），如 `repo.elsworld.cn:8443/ctf/web/in_the_future` |
-| Secret | `CI_REGISTRY_USER` | 有推送权限的仓库账号 |
-| Secret | `CI_REGISTRY_PASSWORD` | 该账号的密码或有推送权限的 token |
+**GitHub Actions** 使用内置的 `GITHUB_TOKEN` 推送到 GitHub Container Registry（GHCR）。
+镜像路径根据当前 GitHub 仓库名自动生成并转为小写，无需配置额外的变量或密钥。
 
 **新增一幕**：新建 `actN/` 目录，放入 `frontend/`、`backend/`、`ruan-server/seed/`
 与 `docker/Dockerfile`，两个 CI 都会自动识别并构建，无需修改流水线配置。

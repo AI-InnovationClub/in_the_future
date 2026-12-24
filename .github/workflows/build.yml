@@ -7,13 +7,12 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      CI_REGISTRY: ${{ vars.CI_REGISTRY }}
-      CI_REGISTRY_IMAGE: ${{ vars.CI_REGISTRY_IMAGE }}
       BUILDKIT_PROGRESS: plain
       DOCKER_BUILDKIT: "1"
     steps:
@@ -21,18 +20,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: 登录镜像仓库
+      - name: 登录 GitHub Container Registry
         shell: bash
         env:
-          CI_REGISTRY_USER: ${{ secrets.CI_REGISTRY_USER }}
-          CI_REGISTRY_PASSWORD: ${{ secrets.CI_REGISTRY_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          : "${CI_REGISTRY:?请配置 Actions 变量 CI_REGISTRY}"
-          : "${CI_REGISTRY_IMAGE:?请配置 Actions 变量 CI_REGISTRY_IMAGE}"
-          : "${CI_REGISTRY_USER:?请配置 Actions secret CI_REGISTRY_USER}"
-          : "${CI_REGISTRY_PASSWORD:?请配置 Actions secret CI_REGISTRY_PASSWORD}"
-          printf '%s\n' "$CI_REGISTRY_PASSWORD" |
-            docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+          printf '%s\n' "$GITHUB_TOKEN" |
+            docker login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
 
       - name: 构建并推送各幕镜像
         shell: bash
@@ -44,9 +38,10 @@ jobs:
             exit 1
           fi
 
+          image_repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           for dockerfile in "${dockerfiles[@]}"; do
             name=${dockerfile%%/*}
-            img="$CI_REGISTRY_IMAGE:${name}-latest"
+            img="$image_repo:${name}-latest"
             echo ">>> building $img (Dockerfile: $dockerfile)"
             docker buildx build \
               --provenance=false \

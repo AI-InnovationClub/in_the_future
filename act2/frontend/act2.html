@@ -8,6 +8,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<link rel="icon" type="image/svg+xml" href="site-logo.svg"/>
 <title>the lost — GREYBOOK BBS</title>
 <style>
 :root{ --paper:#e9e6df; --ink:#2b2b2b; --line:#c9c5bb; --dim:#8a857c; --link:#2a5db0;
@@ -53,8 +54,9 @@ html,body{margin:0;height:100%;background:#3a3a3a;
 #bbs{height:100%;display:none;flex-direction:column;background:var(--paper);color:var(--ink)}
 #bbsHead{height:58px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px;
   background:linear-gradient(#d8d4ca,#cfcbc0);border-bottom:2px solid #b6b2a6}
-#logo{font-size:15px;font-weight:bold;letter-spacing:1px;color:#5c5a54;opacity:.75;filter:grayscale(.4);
+#logo{display:flex;align-items:center;gap:7px;font-size:15px;font-weight:bold;letter-spacing:1px;color:#5c5a54;opacity:.75;filter:grayscale(.4);
   border:1px solid #a8a49a;border-radius:3px;padding:4px 10px}
+#logo img{width:25px;height:25px;display:block}
 #bbsHead .crumb{color:#6b675e;font-size:12px}
 #bbsHead .right{margin-left:auto;color:#7a766d;font-size:12px;text-align:right;line-height:1.5}
 #bbsBody{flex:1;display:flex;overflow:hidden;min-height:0}
@@ -262,7 +264,7 @@ body.dim-bg #bbs{filter:brightness(.35) blur(1px)}
 
 <div id="bbs">
   <div id="bbsHead">
-    <div id="logo">GREYBOOK BBS</div>
+    <div id="logo"><img src="site-logo.svg" alt="in the future"/> <span>GREYBOOK BBS</span></div>
     <div class="crumb" id="crumb">首页</div>
     <div class="right">校园网 · 未认证下载受限<br>在线人数：<span id="online">3</span></div>
     <button id="evBtn" class="evbtn" type="button">记录板 <span id="evCount">0/10</span></button>

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 220" role="img" aria-labelledby="logo-title logo-desc">
+  <title id="logo-title">in the future — CTF Web narrative</title>
+  <desc id="logo-desc">A terminal cursor crossing a neon time loop.</desc>
+  <defs>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111d30"/>
+      <stop offset="1" stop-color="#080d18"/>
+    </linearGradient>
+    <linearGradient id="lime" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e1ff91"/>
+      <stop offset="1" stop-color="#73e6a2"/>
+    </linearGradient>
+    <linearGradient id="cyan" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#5ed8ff"/>
+      <stop offset="1" stop-color="#b7f5ff"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect x="2" y="2" width="756" height="216" rx="30" fill="url(#panel)" stroke="#263852" stroke-width="2"/>
+  <path d="M32 174H728" stroke="#1a2c45" stroke-width="1"/>
+
+  <!-- Time loop and terminal mark -->
+  <g transform="translate(32 28)">
+    <rect width="164" height="164" rx="26" fill="#0a1322" stroke="#223a58" stroke-width="2"/>
+    <circle cx="82" cy="82" r="56" fill="none" stroke="#203b55" stroke-width="12"/>
+    <path d="M82 26a56 56 0 0 1 53 38" fill="none" stroke="url(#cyan)" stroke-width="5" stroke-linecap="round"/>
+    <path d="M135 82a56 56 0 0 1-53 56" fill="none" stroke="url(#lime)" stroke-width="5" stroke-linecap="round"/>
+    <path d="m135 53 3 12-12-3" fill="url(#cyan)"/>
+    <path d="m29 111-3-12 12 3" fill="url(#lime)"/>
+    <path d="M54 62 74 82 54 102" fill="none" stroke="url(#lime)" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)"/>
+    <path d="M82 103h30" stroke="url(#cyan)" stroke-width="8" stroke-linecap="round" filter="url(#glow)"/>
+    <circle cx="82" cy="26" r="3" fill="#e1ff91"/>
+  </g>
+
+  <g font-family="Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif">
+    <text x="232" y="94" fill="#f3f7ff" font-size="48" font-weight="700" letter-spacing="3">IN THE FUTURE</text>
+    <text x="236" y="128" fill="#91a9c8" font-size="17" font-weight="500" letter-spacing="4">CTF · WEB NARRATIVE GAME</text>
+    <path d="M236 155h330" stroke="url(#lime)" stroke-width="2" stroke-linecap="round"/>
+    <text x="236" y="184" fill="#6f89aa" font-size="13" letter-spacing="2">TRACE THE SIGNAL  /  FIND THE LOST</text>
+    <rect x="581" y="177" width="9" height="14" rx="2" fill="#b8ff72" opacity=".9"/>
+  </g>
+</svg>
