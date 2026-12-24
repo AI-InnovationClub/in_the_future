@@ -1,7 +1,7 @@
 # 《in future》· CTF Web 叙事游戏
 
 <p align="center">
-  <img src="assets/in-the-future-logo.svg" alt="in the future — CTF Web narrative" width="760">
+  <img src="assets/lookup.svg" alt="in the future — CTF Web narrative" width="760">
 </p>
 
 > 深夜 01:47，seasons 打开改装随身电脑「灰机」（greyOS），在老式聊天软件
@@ -119,12 +119,12 @@ cd act2 && ./start.sh
 
 ## 环境要求
 
-| 体验范围 | 需要的软件 |
-|---|---|
-| Act I 前期（开机/登录/文件系统/聊天/普通分支） | 任意现代浏览器 |
-| Act I 隐藏分支（命令注入 → 降权沙箱） | 上述浏览器 + act1 镜像（内含 Node.js） |
-| Act II 全部剧情（论坛/终端/图片检视/彩蛋） | 任意现代浏览器 + Node.js ≥ 18 |
-| 构建镜像（Act I / Act II） | Docker ≥ 20.10（构建后运行无需任何特殊权限） |
+| 体验范围                                       | 需要的软件                                    |
+| ---------------------------------------------- | --------------------------------------------- |
+| Act I 前期（开机/登录/文件系统/聊天/普通分支） | 任意现代浏览器                                |
+| Act I 隐藏分支（命令注入 → 降权沙箱）         | 上述浏览器 + act1 镜像（内含 Node.js）        |
+| Act II 全部剧情（论坛/终端/图片检视/彩蛋）     | 任意现代浏览器 + Node.js ≥ 18                |
+| 构建镜像（Act I / Act II）                     | Docker ≥ 20.10（构建后运行无需任何特殊权限） |
 
 两幕后端均**零 npm 依赖**（仅 Node 内置模块），构建/启动无需联网拉包。
 
@@ -135,8 +135,8 @@ cd act2 && ./start.sh
 `.gitlab-ci.yml` 和 `.github/workflows/build.yml` 都会扫描所有 `act*/docker/Dockerfile`，
 为每个 act 构建一个镜像并推送：
 
-| 源文件 | GitLab CI | GitHub Actions |
-|---|---|---|
+| 源文件                     | GitLab CI                          | GitHub Actions                                          |
+| -------------------------- | ---------------------------------- | ------------------------------------------------------- |
 | `act1/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:act1-latest` | `ghcr.io/ai-innovationclub/in_the_future:act1-latest` |
 | `act2/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:act2-latest` | `ghcr.io/ai-innovationclub/in_the_future:act2-latest` |
 | `actN/docker/Dockerfile` | `$CI_REGISTRY_IMAGE:actN-latest` | `ghcr.io/ai-innovationclub/in_the_future:actN-latest` |
@@ -162,10 +162,10 @@ docker.sock 挂载、特权容器或第二镜像；`ruan-server/` 内容只存�
 
 **镜像内的“双世界”：**
 
-| 路径 | 属主/权限 | 说明 |
-|---|---|---|
-| `/app`（后端源码 + 前端） | `root:root 750` | 沙箱用户**读不到**，隔离谜底源码 |
-| `/home/ruan`（剧情种子） | `ruan:ruan 700`（密文 400） | 只有沙箱身份可见，唯一副本在镜像内 |
+| 路径                        | 属主/权限                     | 说明                                   |
+| --------------------------- | ----------------------------- | -------------------------------------- |
+| `/app`（后端源码 + 前端） | `root:root 750`             | 沙箱用户**读不到**，隔离谜底源码 |
+| `/home/ruan`（剧情种子）  | `ruan:ruan 700`（密文 400） | 只有沙箱身份可见，唯一副本在镜像内     |
 
 **执行隔离**（由 `backend/server.js` 在进程层强制，运行时不可弱化）：
 
