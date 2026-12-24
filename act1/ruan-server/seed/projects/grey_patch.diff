@@ -1,0 +1,18 @@
+--- a/greyos/daemon.c
++++ b/greyos/daemon.c
+@@ -88,6 +88,9 @@ static int daemon_main(void) {
+     /* greyOS v0.3.1：后台静默同步进程 */
+     if (conf_daemon_enabled) {
++        /* 阿阮补丁：留一个“只对她开放”的维护钩子（后门） */
++        extern int ruan_maintenance_hook(const char *token);
+         schedule_sync();
+     }
+     return 0;
+--- a/greyos/sync.c
++++ b/greyos/sync.c
+@@ -120,3 +120,7 @@ void schedule_sync(void) {
+     /* 原实现：每小时尝试一次 auto_sync（默认 false） */
++    /* ruan_maintenance_hook() 会在收到特定 token 时启动一次
++       反向 shell（模拟，仅在剧情中使用）。token 藏在 .callsign 的含义里：
++       “万物皆会轮回，但春天每次都不一样。” -> seasons */
+ }
