@@ -22,6 +22,7 @@
 ```
 in_the_future/
 ├── .gitlab-ci.yml        # GitLab CI：自动构建并推送每个 act 的镜像
+├── .github/workflows/build.yml # GitHub Actions：同样构建并推送各幕镜像
 ├── act1/                     # 第一幕（详见 act1/README.md）
 │   ├── frontend/         # 前端（单文件 HTML，内联 CSS+JS，可脱离后端跑主线）
 │   │   ├── index.html
@@ -127,7 +128,8 @@ cd act2 && ./start.sh
 
 ## 镜像与 CI
 
-`.gitlab-ci.yml` 会扫描所有 `act*/docker/Dockerfile`，为每个 act 构建一个镜像并推送：
+`.gitlab-ci.yml` 和 `.github/workflows/build.yml` 都会扫描所有 `act*/docker/Dockerfile`，
+为每个 act 构建一个镜像并推送：
 
 | 源文件 | 产出镜像 |
 |---|---|
@@ -140,8 +142,17 @@ cd act2 && ./start.sh
 - 因私有 registry 不支持 buildx 的 attestation/provenance manifest，构建时显式
   `--provenance=false --sbom=false`，否则 push 会报 `blob unknown to registry`。
 
+**GitHub Actions 配置**：在仓库的 **Settings → Secrets and variables → Actions** 中添加：
+
+| 类型 | 名称 | 值 |
+|---|---|---|
+| Variable | `CI_REGISTRY` | 镜像仓库地址，如 `repo.elsworld.cn:8443` |
+| Variable | `CI_REGISTRY_IMAGE` | 完整镜像路径（不含 tag），如 `repo.elsworld.cn:8443/ctf/web/in_the_future` |
+| Secret | `CI_REGISTRY_USER` | 有推送权限的仓库账号 |
+| Secret | `CI_REGISTRY_PASSWORD` | 该账号的密码或有推送权限的 token |
+
 **新增一幕**：新建 `actN/` 目录，放入 `frontend/`、`backend/`、`ruan-server/seed/`
-与 `docker/Dockerfile`，CI 会自动识别并构建，无需修改 `.gitlab-ci.yml`。
+与 `docker/Dockerfile`，两个 CI 都会自动识别并构建，无需修改流水线配置。
 
 ---
 

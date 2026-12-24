@@ -1,0 +1,59 @@
+name: Build and push images
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      CI_REGISTRY: ${{ vars.CI_REGISTRY }}
+      CI_REGISTRY_IMAGE: ${{ vars.CI_REGISTRY_IMAGE }}
+      BUILDKIT_PROGRESS: plain
+      DOCKER_BUILDKIT: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 登录镜像仓库
+        shell: bash
+        env:
+          CI_REGISTRY_USER: ${{ secrets.CI_REGISTRY_USER }}
+          CI_REGISTRY_PASSWORD: ${{ secrets.CI_REGISTRY_PASSWORD }}
+        run: |
+          : "${CI_REGISTRY:?请配置 Actions 变量 CI_REGISTRY}"
+          : "${CI_REGISTRY_IMAGE:?请配置 Actions 变量 CI_REGISTRY_IMAGE}"
+          : "${CI_REGISTRY_USER:?请配置 Actions secret CI_REGISTRY_USER}"
+          : "${CI_REGISTRY_PASSWORD:?请配置 Actions secret CI_REGISTRY_PASSWORD}"
+          printf '%s\n' "$CI_REGISTRY_PASSWORD" |
+            docker login --username "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
+      - name: 构建并推送各幕镜像
+        shell: bash
+        run: |
+          shopt -s nullglob
+          dockerfiles=(act*/docker/Dockerfile)
+          if [ "${#dockerfiles[@]}" -eq 0 ]; then
+            echo "未找到 act*/docker/Dockerfile，构建中止"
+            exit 1
+          fi
+
+          for dockerfile in "${dockerfiles[@]}"; do
+            name=${dockerfile%%/*}
+            img="$CI_REGISTRY_IMAGE:${name}-latest"
+            echo ">>> building $img (Dockerfile: $dockerfile)"
+            docker buildx build \
+              --provenance=false \
+              --sbom=false \
+              --load \
+              -t "$img" \
+              -f "$dockerfile" \
+              "$name/"
+            docker push "$img"
+          done
