@@ -1,5 +1,7 @@
 # 《in future》— Act II · the lost
 
+<img src="frontend/site-logo.svg" alt="Act II greyBook 标志" width="112" height="112">
+
 第二幕是一间**仿真校园论坛（greyBook BBS）**。seasons 潜入旧论坛寻找 afterfuture
 （阿阮）的痕迹：翻旧帖、分析监控截图、在页面内置终端里检索缓存——
 日常的每一层纹理下面，都渗出一点“不对劲”。

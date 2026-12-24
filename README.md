@@ -1,7 +1,7 @@
 # 《in future》· CTF Web 叙事游戏
 
 <p align="center">
-  <img src="assets/lookup.svg" alt="in the future — CTF Web narrative" width="760">
+  <img src="assets/lockup.svg" alt="in the future — CTF Web narrative" width="760">
 </p>
 
 > 深夜 01:47，seasons 打开改装随身电脑「灰机」（greyOS），在老式聊天软件
@@ -27,6 +27,7 @@
 in_the_future/
 ├── .gitlab-ci.yml        # GitLab CI：自动构建并推送每个 act 的镜像
 ├── .github/workflows/build.yml # GitHub Actions：同样构建并推送各幕镜像
+├── .ci/build-images.sh   # 两套 CI 共用的构建与推送脚本
 ├── act1/                     # 第一幕（详见 act1/README.md）
 │   ├── frontend/         # 前端（单文件 HTML，内联 CSS+JS，可脱离后端跑主线）
 │   │   ├── index.html
@@ -132,8 +133,8 @@ cd act2 && ./start.sh
 
 ## 镜像与 CI
 
-`.gitlab-ci.yml` 和 `.github/workflows/build.yml` 都会扫描所有 `act*/docker/Dockerfile`，
-为每个 act 构建一个镜像并推送：
+`.gitlab-ci.yml` 和 `.github/workflows/build.yml` 共用 `.ci/build-images.sh`，
+扫描 `act*/docker/Dockerfile`，为每个 act 构建一个镜像并推送：
 
 | 源文件                     | GitLab CI                          | GitHub Actions                                          |
 | -------------------------- | ---------------------------------- | ------------------------------------------------------- |
@@ -147,7 +148,10 @@ cd act2 && ./start.sh
   `--provenance=false --sbom=false`，否则 push 会报 `blob unknown to registry`。
 
 **GitHub Actions** 使用内置的 `GITHUB_TOKEN` 推送到 GitHub Container Registry（GHCR）。
-镜像路径根据当前 GitHub 仓库名自动生成并转为小写，无需配置额外的变量或密钥。
+镜像路径根据当前 GitHub 仓库名自动生成并转为小写，仓库需有对应 GHCR 包的写权限。
+
+**GitLab CI** 使用项目自带的 Registry 凭据。项目需启用 Container Registry，
+并配置支持 TLS DinD 的特权 Docker Runner（共享 `/certs/client`）。
 
 **新增一幕**：新建 `actN/` 目录，放入 `frontend/`、`backend/`、`ruan-server/seed/`
 与 `docker/Dockerfile`，两个 CI 都会自动识别并构建，无需修改流水线配置。

@@ -1,5 +1,7 @@
 # 《in future》— Act I
 
+<img src="frontend/site-logo.svg" alt="Act I 灰机标志" width="112" height="112">
+
 网页版终端模拟叙事游戏。深夜 01:47，seasons 打开改装随身电脑「灰机」（greyOS），
 在老式聊天软件 CHAT-LEGACY v2.4 上，看到五年前失踪的青梅竹马「阿阮」突然上线……
 

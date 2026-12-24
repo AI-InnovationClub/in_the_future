@@ -28,27 +28,6 @@ jobs:
           printf '%s\n' "$GITHUB_TOKEN" |
             docker login --username "$GITHUB_ACTOR" --password-stdin ghcr.io
 
-      - name: 构建并推送各幕镜像
+      - name: 构建并推送镜像
         shell: bash
-        run: |
-          shopt -s nullglob
-          dockerfiles=(act*/docker/Dockerfile)
-          if [ "${#dockerfiles[@]}" -eq 0 ]; then
-            echo "未找到 act*/docker/Dockerfile，构建中止"
-            exit 1
-          fi
-
-          image_repo="ghcr.io/${GITHUB_REPOSITORY,,}"
-          for dockerfile in "${dockerfiles[@]}"; do
-            name=${dockerfile%%/*}
-            img="$image_repo:${name}-latest"
-            echo ">>> building $img (Dockerfile: $dockerfile)"
-            docker buildx build \
-              --provenance=false \
-              --sbom=false \
-              --load \
-              -t "$img" \
-              -f "$dockerfile" \
-              "$name/"
-            docker push "$img"
-          done
+        run: sh .ci/build-images.sh "ghcr.io/${GITHUB_REPOSITORY,,}"
